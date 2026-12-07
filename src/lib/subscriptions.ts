@@ -1,7 +1,7 @@
 import { supabase } from './supabase';
 import { User } from '../types';
 
-export type PlanPeriod = 'monthly' | 'yearly';
+export type PlanPeriod = 'monthly' | 'quarterly' | 'yearly';
 
 export interface SubscriptionPlan {
   id: string;
@@ -34,6 +34,7 @@ const SETTINGS_CACHE = 'brandflow:sub-settings:v1';
 
 export const PLAN_PERIOD_LABEL: Record<PlanPeriod, string> = {
   monthly: 'شهري',
+  quarterly: 'ربع سنوي',
   yearly: 'سنوي',
 };
 
@@ -51,7 +52,7 @@ export function normalizePlan(p: any): SubscriptionPlan {
     id: String(p?.id || `plan-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`),
     name: String(p?.name || 'باقة'),
     priceEgp: Number(p?.priceEgp ?? p?.price ?? 0) || 0,
-    period: p?.period === 'yearly' ? 'yearly' : 'monthly',
+    period: p?.period === 'yearly' ? 'yearly' : p?.period === 'quarterly' ? 'quarterly' : 'monthly',
     features: Array.isArray(p?.features) ? p.features.map((f: any) => String(f)).filter(Boolean) : [],
     isPublic: p?.isPublic !== false,
     sortOrder: Number(p?.sortOrder ?? 0) || 0,

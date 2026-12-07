@@ -208,6 +208,7 @@ export const SubscriptionsView: React.FC<SubscriptionsViewProps> = ({ plans: pla
                       className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-slate-900 font-semibold"
                     >
                       <option value="monthly">شهري</option>
+                      <option value="quarterly">ربع سنوي</option>
                       <option value="yearly">سنوي</option>
                     </select>
                   </div>
