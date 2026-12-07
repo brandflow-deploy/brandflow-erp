@@ -11,3 +11,6 @@ binding = "ASSETS"
 NODE_ENV = "production"
 CLOUDFLARE_WORKER = "true"
 ALLOW_DEV_AUTH = "false"
+
+[triggers]
+crons = ["0 7 * * *"]

@@ -42,4 +42,19 @@ export default {
     if (res.status !== 404) return res;
     return env.ASSETS.fetch(new Request(new URL('/index.html', request.url).toString(), request));
   },
+
+  // تشغيل يومي (Cron Trigger): بينادي مسار تنبيهات انتهاء الاشتراك بنفس سر الـcron
+  async scheduled(_event: any, env: any, ctx: any): Promise<void> {
+    const secret = env.CRON_SECRET;
+    if (!secret) return;
+    const request = new Request('https://brandflow-erp.u9hkxp.workers.dev/api/internal/expiry-reminders', {
+      method: 'POST',
+      headers: { 'x-cron-secret': String(secret) },
+    });
+    ctx.waitUntil(
+      handler.fetch(request, env, ctx).then((response: Response) => {
+        console.log('expiry-reminders', response.status);
+      })
+    );
+  },
 };
