@@ -298,7 +298,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ devAuthEnabled, onDevL
               onClick={onOpenSignup}
               className="w-full text-center text-[11px] font-bold text-indigo-600 hover:text-indigo-800 transition-colors"
             >
-              مسوّق جديد؟ سجّل حسابك وبراندك من هنا
+              حساب جديد؟ اعمل حسابك من هنا
             </button>
           )}
 
