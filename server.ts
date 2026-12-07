@@ -256,6 +256,119 @@ async function sendExpiryEmail(user: any, daysLeft: number, endMs: number): Prom
   return 'no_channel';
 }
 
+/**
+ * إرسال بريد عادي: SMTP مباشر (SMTP_USER + SMTP_PASS) → Resend → لا قناة.
+ */
+async function sendPlainMail(to: string, subject: string, text: string): Promise<string> {
+  const smtpUser = process.env.SMTP_USER;
+  const smtpPass = process.env.SMTP_PASS;
+  if (smtpUser && smtpPass) {
+    try {
+      const { sendSmtpMail } = await import('./workers/smtp.ts');
+      const result = await sendSmtpMail({
+        host: process.env.SMTP_HOST || 'smtp.gmail.com',
+        port: Number(process.env.SMTP_PORT) || 465,
+        user: smtpUser,
+        pass: smtpPass,
+        from: process.env.SMTP_FROM || smtpUser,
+        fromName: 'براند فلو ERP',
+        to,
+        subject,
+        text,
+      });
+      return result.ok ? 'sent_smtp' : `failed_smtp: ${String(result.error || '').slice(0, 120)}`;
+    } catch (error) {
+      return `failed_smtp: ${String(error instanceof Error ? error.message : error).slice(0, 120)}`;
+    }
+  }
+  const apiKey = process.env.RESEND_API_KEY;
+  const from = process.env.MAIL_FROM;
+  if (apiKey && from) {
+    try {
+      const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          from,
+          to: [to],
+          subject,
+          html: `<div dir="rtl" style="font-family:Arial,sans-serif;line-height:1.8">${text
+            .split('\n')
+            .map((line) => (line ? `<p>${line}</p>` : ''))
+            .join('')}</div>`,
+        }),
+      });
+      return res.ok ? 'sent_resend' : `failed_resend_${res.status}`;
+    } catch {
+      return 'failed_resend';
+    }
+  }
+  return 'no_channel';
+}
+
+/** إشعار إيميل صاحب الحساب بطلب تسجيل جديد — الفشل هنا مبيأثرش على الطلب */
+async function notifyAdminNewSignup(info: {
+  name: string;
+  email: string;
+  phone: string;
+  brandName: string;
+  accountType: string;
+  planId?: string;
+}): Promise<string> {
+  let adminEmail = '';
+  let status = 'unknown';
+  try {
+    if (!supabaseService) {
+      status = 'no_service';
+    } else {
+      const { data, error } = await supabaseService.from('team_users').select('email').eq('is_owner', true).limit(1);
+      if (error) status = `owner_lookup_failed: ${String(error.message || '').slice(0, 80)}`;
+      adminEmail = String((data && data[0] && data[0].email) || '').trim();
+      if (!adminEmail && status === 'unknown') status = 'no_admin_email';
+    }
+
+    if (adminEmail && status === 'unknown') {
+      const cairo = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString().slice(0, 16).replace('T', ' ');
+      const subject = `طلب حساب جديد: ${info.name} — ${info.email}`;
+      const text = [
+        'وصل طلب حساب جديد على براند فلو ومحتاج مراجعة.',
+        '',
+        `الاسم: ${info.name}`,
+        `الإيميل: ${info.email}`,
+        `الموبايل: ${info.phone || '— بدون رقم —'}`,
+        `البراند: ${info.brandName}`,
+        `نوع الحساب: ${info.accountType === 'affiliate' ? 'مسوّق بالعمولة' : 'براند'}`,
+        info.planId ? `الباقة المختارة: ${info.planId}` : '',
+        `وقت الطلب: ${cairo} (توقيت القاهرة)`,
+        '',
+        'الطلب متسجل بالفعل في قائمة المستخدمين بحالة «غير مفعّل»، وتقدر تراجعه وتفعّله من تابة الإعدادات والفريق.',
+        '',
+        'براند فلو ERP',
+      ].filter(Boolean).join('\n');
+      status = await sendPlainMail(adminEmail, subject, text);
+    }
+  } catch (error) {
+    status = `failed: ${String(error instanceof Error ? error.message : error).slice(0, 120)}`;
+  }
+
+  try {
+    if (supabaseService) {
+      await supabaseService.from('audit_logs').insert({
+        id: `signup-notify-${Date.now()}`,
+        timestamp: new Date().toISOString(),
+        user_id: 'system',
+        user_name: 'النظام',
+        user_role: 'system',
+        action: 'إشعار طلب حساب جديد',
+        details: `إشعار لـ ${adminEmail || '(بدون عنوان)'} — ${status}`,
+      });
+    }
+  } catch {
+    /* تسجيل الحالة اختياري */
+  }
+  return status;
+}
+
 app.post('/api/signup', async (req, res) => {
   if (!supabaseService) {
     return res.status(503).json({ error: 'التسجيل غير متاح حالياً، حاول لاحقاً' });
@@ -323,6 +436,24 @@ app.post('/api/signup', async (req, res) => {
       await supabaseService.from('brands').delete().eq('id', brandId);
       await supabaseService.auth.admin.deleteUser(uid);
       return res.status(400).json({ error: userErr.message });
+    }
+
+    // إشعار الإدارة بالإيميل — لو فشل أو اتأخر، الطلب متسجل خلاص ومش بيتأثر
+    try {
+      const status = await Promise.race([
+        notifyAdminNewSignup({
+          name: cleanName,
+          email: cleanEmail,
+          phone: cleanPhone,
+          brandName: cleanBrand,
+          accountType: String(accountType || 'brand'),
+          planId: String(req.body?.planId || ''),
+        }).catch(() => 'failed'),
+        new Promise<string>((resolve) => setTimeout(() => resolve('timeout'), 10000)),
+      ]);
+      console.log('signup admin notify:', status);
+    } catch {
+      console.log('signup admin notify: failed');
     }
 
     return res.json({ success: true });
