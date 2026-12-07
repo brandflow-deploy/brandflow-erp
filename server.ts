@@ -6,6 +6,7 @@ import dotenv from 'dotenv';
 import { GoogleGenAI, Type } from '@google/genai';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { buildProjectZipBuffer } from './server/projectZip.ts';
+import { buildExpiryEmail, type ExpiryEmailSettings } from './server/expiryEmail.ts';
 
 dotenv.config();
 
@@ -175,8 +176,9 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// API: تسجيل مسوّق جديد (عام — الحساب يبقى بانتظار موافقة المدير)
-async function getTrialDays(): Promise<number> {
+/** قراءة إعدادات الاشتراك (مدة التجربة، فودافون كاش، واتساب الدعم) */
+async function getSubscriptionSettings(): Promise<ExpiryEmailSettings & { trialDays: number }> {
+  const fallback = { trialDays: 7, vodafoneCashNumber: '', vodafoneCashName: '', supportWhatsapp: '' };
   try {
     const { data } = await supabaseService!
       .from('app_settings')
@@ -184,42 +186,74 @@ async function getTrialDays(): Promise<number> {
       .eq('key', 'subscription_settings')
       .maybeSingle();
     const parsed = data?.value ? JSON.parse(String(data.value)) : {};
-    const n = Number(parsed?.trialDays);
-    return Number.isFinite(n) ? Math.max(0, n) : 7;
+    const days = Number(parsed?.trialDays);
+    return {
+      trialDays: Number.isFinite(days) ? Math.max(0, days) : 7,
+      vodafoneCashNumber: String(parsed?.vodafoneCashNumber || '').trim(),
+      vodafoneCashName: String(parsed?.vodafoneCashName || '').trim(),
+      supportWhatsapp: String(parsed?.supportWhatsapp || '').trim(),
+    };
   } catch {
-    return 7;
+    return fallback;
   }
 }
 
-/** إرسال بريد تنبيه — يعمل فقط لو RESEND_API_KEY و MAIL_FROM مضبوطين على السيرفر */
+/**
+ * إرسال بريد تنبيه بانتهاء الاشتراك.
+ * الترتيب: SMTP مباشر من الـWorker (SMTP_USER + SMTP_PASS) → Resend (RESEND_API_KEY + MAIL_FROM) → لا قناة.
+ * بيرجع حالة نصية تتسجل في audit_logs.
+ */
 async function sendExpiryEmail(user: any, daysLeft: number, endMs: number): Promise<string> {
+  if (!user?.email) return 'no_email';
+  const settings = await getSubscriptionSettings();
+  const { subject, text } = buildExpiryEmail(user, daysLeft, endMs, settings);
+
+  const smtpUser = process.env.SMTP_USER;
+  const smtpPass = process.env.SMTP_PASS;
+  if (smtpUser && smtpPass) {
+    try {
+      const { sendSmtpMail } = await import('./workers/smtp.ts');
+      const result = await sendSmtpMail({
+        host: process.env.SMTP_HOST || 'smtp.gmail.com',
+        port: Number(process.env.SMTP_PORT) || 465,
+        user: smtpUser,
+        pass: smtpPass,
+        from: process.env.SMTP_FROM || smtpUser,
+        fromName: 'براند فلو ERP',
+        to: String(user.email),
+        subject,
+        text,
+      });
+      return result.ok ? 'sent_smtp' : `failed_smtp: ${String(result.error || '').slice(0, 120)}`;
+    } catch (error) {
+      return `failed_smtp: ${String(error instanceof Error ? error.message : error).slice(0, 120)}`;
+    }
+  }
+
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.MAIL_FROM;
-  if (!apiKey || !from || !user?.email) return 'no_channel';
-  const endDate = new Date(endMs).toLocaleDateString('ar-EG');
-  try {
-    const res = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        from,
-        to: [user.email],
-        subject:
-          daysLeft <= 3
-            ? `تأكيد: اشتراكك في براند فلو بينتهي خلال ${daysLeft} أيام`
-            : `اشتراكك في براند فلو بينتهي خلال ${daysLeft} أيام`,
-        html: `<div dir="rtl" style="font-family:Arial,sans-serif;line-height:1.8">
-          <p>أهلاً ${user.name || ''},</p>
-          <p>اشتراكك في نظام براند فلو بينتهي يوم <b>${endDate}</b> (باقي ${daysLeft} أيام).</p>
-          <p>بياناتك كلها محفوظة، ولما الاشتراك يخلص الحساب بيتحول لوضع العرض فقط (تقدر تشوف بياناتك لكن مش تقدر تضيف أوردرات جديدة) لحد التجديد.</p>
-          <p>للتجديد كلّمنا على واتساب الإدارة.</p>
-        </div>`,
-      }),
-    });
-    return res.ok ? 'sent' : `failed_${res.status}`;
-  } catch {
-    return 'failed';
+  if (apiKey && from) {
+    try {
+      const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          from,
+          to: [user.email],
+          subject,
+          html: `<div dir="rtl" style="font-family:Arial,sans-serif;line-height:1.8">${text
+            .split('\n')
+            .map((line) => (line ? `<p>${line}</p>` : ''))
+            .join('')}</div>`,
+        }),
+      });
+      return res.ok ? 'sent_resend' : `failed_resend_${res.status}`;
+    } catch {
+      return 'failed_resend';
+    }
   }
+
+  return 'no_channel';
 }
 
 app.post('/api/signup', async (req, res) => {
@@ -496,7 +530,7 @@ app.patch('/api/admin/users/:id', requireAuth, requireAdmin, async (req, res) =>
         !current.subscription_ends_at &&
         !updates.trial_ends_at
       ) {
-        const trialDays = await getTrialDays();
+        const trialDays = (await getSubscriptionSettings()).trialDays;
         if (trialDays > 0) {
           updates.trial_ends_at = new Date(Date.now() + trialDays * 86_400_000).toISOString();
         }
@@ -704,10 +738,20 @@ app.post('/api/internal/expiry-reminders', async (req, res) => {
   try {
     const { data: users, error } = await supabaseService
       .from('team_users')
-      .select('id,name,email,phone,role,is_active,trial_ends_at,subscription_ends_at')
+      .select('id,name,email,phone,role,is_active,trial_ends_at,subscription_ends_at,brands_access')
       .eq('role', 'subscriber')
       .eq('is_active', true);
     if (error) return res.status(500).json({ error: error.message });
+
+    // أسماء البراندات عشان رسالة التنبيه تنادي العميل باسم برانده
+    const brandIds = Array.from(
+      new Set((users || []).flatMap((u: any) => (Array.isArray(u.brands_access) ? u.brands_access : [])))
+    ).filter(Boolean);
+    const brandNames = new Map<string, string>();
+    if (brandIds.length > 0) {
+      const { data: brands } = await supabaseService.from('brands').select('id,name').in('id', brandIds);
+      (brands || []).forEach((b: any) => brandNames.set(String(b.id), String(b.name || '')));
+    }
 
     const results: any[] = [];
     for (const u of users || []) {
@@ -734,7 +778,12 @@ app.post('/api/internal/expiry-reminders', async (req, res) => {
         continue;
       }
 
-      const emailStatus = await sendExpiryEmail(u, daysLeft, endMs);
+      const firstBrand = Array.isArray((u as any).brands_access) ? (u as any).brands_access[0] : '';
+      const emailStatus = await sendExpiryEmail(
+        { ...u, brandName: firstBrand ? brandNames.get(String(firstBrand)) || '' : '' },
+        daysLeft,
+        endMs
+      );
       const phoneStatus = u.phone ? 'queued_no_channel' : 'no_phone';
       await supabaseService.from('audit_logs').insert({
         id: `log-${now}-${String(u.id).slice(0, 8)}`,

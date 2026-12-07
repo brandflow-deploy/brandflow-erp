@@ -106,7 +106,7 @@ export const SubscriptionsView: React.FC<SubscriptionsViewProps> = ({ plans: pla
           </button>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <label className="text-[11px] font-bold text-slate-600 block mb-1">أيام التجربة المجانية:</label>
             <input
@@ -117,6 +117,18 @@ export const SubscriptionsView: React.FC<SubscriptionsViewProps> = ({ plans: pla
               className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-mono text-slate-900"
             />
             <p className="text-[10px] text-slate-400 mt-1">بتتطبق على أي حساب براند جديد</p>
+          </div>
+          <div>
+            <label className="text-[11px] font-bold text-slate-600 block mb-1">رقم واتساب الدعم:</label>
+            <input
+              type="tel"
+              dir="ltr"
+              value={settings.supportWhatsapp}
+              onChange={(e) => setSettings((s) => ({ ...s, supportWhatsapp: e.target.value }))}
+              placeholder="01xxxxxxxxx"
+              className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-mono text-slate-900"
+            />
+            <p className="text-[10px] text-slate-400 mt-1">بيظهر في رسائل التنبيه للأعضاء (سيبه فاضي لو مش عايزة)</p>
           </div>
           <div>
             <label className="text-[11px] font-bold text-slate-600 block mb-1">رقم فودافون كاش:</label>
