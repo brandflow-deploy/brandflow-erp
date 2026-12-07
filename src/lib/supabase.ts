@@ -72,6 +72,36 @@ export async function getAccessToken(): Promise<string | null> {
   return data.session?.access_token || null;
 }
 
+// ============================
+// استعادة كلمة المرور (نسيت كلمة المرور)
+// ============================
+
+// عنوان الرجوع بعد الضغط على لينك الإيميل: نفس أصل الصفحة (يدعم workers.dev وGitHub Pages)
+const passwordRedirectUrl = () => `${window.location.origin}${window.location.pathname}`;
+
+export async function requestPasswordReset(email: string) {
+  if (!supabase) return { error: 'قاعدة البيانات غير مضبوطة' };
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: passwordRedirectUrl(),
+  });
+  return { error: error?.message || null };
+}
+
+export async function updatePassword(newPassword: string) {
+  if (!supabase) return { error: 'قاعدة البيانات غير مضبوطة' };
+  const { error } = await supabase.auth.updateUser({ password: newPassword });
+  return { error: error?.message || null };
+}
+
+// ينادي الدالة لما المستخدم يفتح لينك الاستعادة من الإيميل
+export function onPasswordRecovery(callback: () => void) {
+  if (!supabase) return { unsubscribe: () => {} };
+  const { data } = supabase.auth.onAuthStateChange((event) => {
+    if (event === 'PASSWORD_RECOVERY') callback();
+  });
+  return { unsubscribe: () => data.subscription.unsubscribe() };
+}
+
 export function onAuthStateChange(callback: (hasSession: boolean) => void) {
   if (!supabase) return { unsubscribe: () => {} };
   const { data } = supabase.auth.onAuthStateChange((_event, session) => {
@@ -206,6 +236,7 @@ export function mapOrderRow(o: any): Order {
     customerShipping: Number(o.customer_shipping ?? 0),
     totalAmount: Number(o.total_amount ?? 0),
     actualShippingCost: Number(o.actual_shipping_cost ?? 0),
+    shippingCompany: o.shipping_company || undefined,
     extraExpenses: Number(o.extra_expenses ?? 0),
     totalRawCost: Number(o.total_raw_cost ?? 0),
     totalManufacturingCost: Number(o.total_manufacturing_cost ?? 0),
@@ -240,6 +271,7 @@ export function orderToRow(o: Order) {
     customer_shipping: o.customerShipping,
     total_amount: o.totalAmount,
     actual_shipping_cost: o.actualShippingCost,
+    shipping_company: o.shippingCompany || null,
     extra_expenses: o.extraExpenses,
     total_raw_cost: o.totalRawCost,
     total_manufacturing_cost: o.totalManufacturingCost,
@@ -269,6 +301,8 @@ export function mapUserRow(u: any): User {
     isOwner: Boolean(u.is_owner ?? false),
     createdAt: u.created_at,
     brandsAccess: Array.isArray(u.brands_access) && u.brands_access.length > 0 ? u.brands_access : ['all'],
+    phone: u.phone || undefined,
+    trialEndsAt: u.trial_ends_at || null,
     subscriptionEndsAt: u.subscription_ends_at || null,
   };
 }
@@ -284,6 +318,8 @@ export function userToRow(u: User) {
     is_owner: Boolean(u.isOwner),
     brands_access: u.brandsAccess && u.brandsAccess.length > 0 ? u.brandsAccess : ['all'],
     created_at: u.createdAt || new Date().toISOString(),
+    phone: u.phone || null,
+    trial_ends_at: u.trialEndsAt ?? null,
     subscription_ends_at: u.subscriptionEndsAt ?? null,
   };
 }

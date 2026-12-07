@@ -1,4 +1,5 @@
 import React from 'react';
+import { BrandName, BrandSubtitle } from '../lib/branding';
 import { X, Printer, Package, Phone, MapPin, Truck } from 'lucide-react';
 import { Order } from '../types';
 
@@ -141,7 +142,7 @@ export const PrintManifestModal: React.FC<PrintManifestModalProps> = ({
               </div>
 
               <div className="text-[10px] text-slate-400 flex items-center justify-between border-t border-slate-200 pt-2">
-                <span>تم الإنشاء بواسطة نظام براند فلو ERP</span>
+                <span>تم الإنشاء بواسطة نظام <BrandName /> <BrandSubtitle /></span>
                 <span>توقيع المستلم: ............................................</span>
               </div>
             </div>

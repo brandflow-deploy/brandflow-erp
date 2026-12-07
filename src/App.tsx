@@ -27,12 +27,24 @@ import { SmartOrderModal } from './components/SmartOrderModal';
 import { OrderFormModal } from './components/OrderFormModal';
 import { QuickActionModal } from './components/QuickActionModal';
 import { BrandsManagementModal } from './components/BrandsManagementModal';
+import { ProfitView } from './components/ProfitView';
 import { IntegrationsView } from './components/IntegrationsView';
 import { ProductsCatalogModal } from './components/ProductsCatalogModal';
 import { PrintManifestModal } from './components/PrintManifestModal';
 import { LoginScreen } from './components/LoginScreen';
+import { ResetPasswordScreen } from './components/ResetPasswordScreen';
 import { SignupScreen } from './components/SignupScreen';
 import { TeamSettingsView } from './components/TeamSettingsView';
+import { SubscriptionsView } from './components/SubscriptionsView';
+import { ReadOnlyBanner, SubscriptionExpiredModal } from './components/SubscriptionGate';
+import {
+  DEFAULT_SUBSCRIPTION_SETTINGS,
+  SubscriptionPlan,
+  SubscriptionSettings,
+  getAccess,
+  loadSubscriptionConfig,
+  saveSubscriptionConfig,
+} from './lib/subscriptions';
 import { MyAccountModal } from './components/MyAccountModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { normalizeArabic } from './utils/parser';
@@ -46,6 +58,7 @@ import {
   fetchCurrentProfile,
   signOut,
   onAuthStateChange,
+  onPasswordRecovery,
   supabase,
 } from './lib/supabase';
 import { createDataStore, fetchServerHealth, loadDevStorage, StoreResult } from './lib/store';
@@ -98,6 +111,8 @@ export default function App() {
 
   // المصادقة
   const [authReady, setAuthReady] = useState(false);
+  // شاشة تعيين كلمة مرور جديدة بعد فتح لينك الاستعادة من الإيميل
+  const [passwordRecovery, setPasswordRecovery] = useState(false);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
   const [devAuthEnabled, setDevAuthEnabled] = useState(false);
@@ -112,7 +127,9 @@ export default function App() {
   useEffect(() => {
     stateRef.current = { brands, products, orders, users, auditLogs };
   });
-  const store = useMemo(() => createDataStore(() => stateRef.current), []);
+  // قفل الكتابة في وضع العرض فقط (اشتراك منتهي) — يُفحص عند كل عملية حفظ
+  const readOnlyRef = useRef(false);
+  const store = useMemo(() => createDataStore(() => stateRef.current, () => readOnlyRef.current), []);
 
   const [currencies] = useState<CurrencyConfig[]>(INITIAL_CURRENCIES);
   const [currentCurrency, setCurrentCurrency] = useState<CurrencyConfig>(INITIAL_CURRENCIES[0]);
@@ -135,6 +152,10 @@ export default function App() {
   };
 
   const [activeTab, setActiveTab] = useState<AppTab>('dashboard');
+  // إعدادات الاشتراكات (تُدار من تابة «الاشتراكات» للأدمن)
+  const [subPlans, setSubPlans] = useState<SubscriptionPlan[]>([]);
+  const [subSettings, setSubSettings] = useState<SubscriptionSettings>(DEFAULT_SUBSCRIPTION_SETTINGS);
+  const [expiredNoticeDismissed, setExpiredNoticeDismissed] = useState(false);
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>('all');
   const [selectedBrandFilter, setSelectedBrandFilter] = useState<string>('all');
 
@@ -172,11 +193,8 @@ export default function App() {
           setProfileError('هذا الحساب غير مفعّل بعد. لو سجّلت جديداً كمسوّق فحسابك قيد مراجعة الإدارة، ولو كنت عضواً سابقاً فراجع المدير العام.');
           await signOut();
           setCurrentUser(null);
-        } else if (isSubscriptionExpired(profile)) {
-          setProfileError(subscriptionExpiredMessage(profile));
-          await signOut();
-          setCurrentUser(null);
         } else {
+          // الحساب المنتهي يظل داخل النظام بوضع العرض فقط (قراءة) — لا يتم إنهاء الجلسة
           setCurrentUser(profile);
           setProfileError(null);
         }
@@ -202,15 +220,12 @@ export default function App() {
           );
           await signOut();
           setCurrentUser(null);
-        } else if (isSubscriptionExpired(profile)) {
-          setProfileError(subscriptionExpiredMessage(profile));
-          await signOut();
-          setCurrentUser(null);
         }
       };
       const revalidateTimer = window.setInterval(revalidate, 60_000);
       window.addEventListener('focus', revalidate);
 
+      const recoverySub = onPasswordRecovery(() => setPasswordRecovery(true));
       const sub = onAuthStateChange((hasSession) => {
         if (hasSession) {
           loadProfile();
@@ -221,6 +236,7 @@ export default function App() {
       unsubscribe = () => {
         window.clearInterval(revalidateTimer);
         window.removeEventListener('focus', revalidate);
+        recoverySub.unsubscribe();
         sub.unsubscribe();
       };
     };
@@ -262,6 +278,24 @@ export default function App() {
   };
 
   const effectiveUser: User | null = devSession ? DEV_ADMIN_USER : currentUser;
+
+  // حالة الوصول: المدير العام وفريق العمل والمسوّق لا يتوقف حسابهم على اشتراك
+  const accessInfo = useMemo(() => (effectiveUser ? getAccess(effectiveUser) : null), [effectiveUser]);
+  const isReadOnly = Boolean(accessInfo?.isReadOnly);
+  readOnlyRef.current = isReadOnly;
+
+  // تحميل باقات وأسعار الاشتراك
+  useEffect(() => {
+    let cancelled = false;
+    loadSubscriptionConfig().then((cfg) => {
+      if (cancelled) return;
+      setSubPlans(cfg.plans);
+      setSubSettings(cfg.settings);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [effectiveUser?.id]);
 
   // تحميل البيانات بعد الدخول
   useEffect(() => {
@@ -341,10 +375,15 @@ export default function App() {
     } else if (effectiveUser.role === 'shipping') {
       if (activeTab !== 'orders') setActiveTab('orders');
     } else if (effectiveUser.role === 'moderator') {
-      if (activeTab === 'catalog' || activeTab === 'audit' || activeTab === 'settings') {
+      if (activeTab === 'catalog' || activeTab === 'audit' || activeTab === 'settings' || activeTab === 'profits') {
         setActiveTab('dashboard');
       }
-    } else if (effectiveUser.role === 'affiliate' || effectiveUser.role === 'subscriber') {
+    } else if (effectiveUser.role === 'affiliate') {
+      if (activeTab === 'audit' || activeTab === 'settings' || activeTab === 'profits') {
+        setActiveTab('dashboard');
+      }
+    } else if (effectiveUser.role === 'subscriber') {
+      // المشترك الخارجي يشوف شاشة الأرباح، لكن الأرقام اللي بتوصله من قاعدة البيانات لبرانده هو بس
       if (activeTab === 'audit' || activeTab === 'settings') {
         setActiveTab('dashboard');
       }
@@ -383,6 +422,27 @@ export default function App() {
       orderNumber: order?.orderNumber,
       details,
     };
+  };
+
+  const handleSaveSubscriptionConfig = async (plans: SubscriptionPlan[], settings: SubscriptionSettings) => {
+    const res = await saveSubscriptionConfig(plans, settings);
+    if (res.ok) {
+      setSubPlans(plans);
+      setSubSettings(settings);
+      appendLogs([buildLog('تعديل إعدادات الاشتراك', `تم تحديث الباقات والأسعار (${plans.length} باقة) — ${settings.publicPricingEnabled ? 'ظاهرة للجمهور' : 'مخفية عن الجمهور'}`)]);
+    }
+    return res;
+  };
+
+  const handleRenewalRequest = async (): Promise<{ ok: boolean; error?: string }> => {
+    if (!effectiveUser) return { ok: false, error: 'لا يوجد حساب' };
+    const entry = buildLog(
+      'طلب تجديد اشتراك',
+      `الحساب ${effectiveUser.name} (${effectiveUser.email || 'بدون إيميل'}) طلب تجديد الاشتراك`
+    );
+    const res = await store.insertLogs([entry]);
+    if (res.ok) setAuditLogs((prev) => [entry, ...prev]);
+    return res;
   };
 
   // محرك المخزون (واعي بالمتغيرات والبراند)
@@ -906,6 +966,10 @@ export default function App() {
     );
   }
 
+  if (passwordRecovery) {
+    return <ResetPasswordScreen onDone={() => setPasswordRecovery(false)} />;
+  }
+
   if (!effectiveUser) {
     return (
       <>
@@ -961,6 +1025,23 @@ export default function App() {
         currentCurrency={currentCurrency}
         onSelectCurrency={setCurrentCurrency}
       />
+
+      {/* شريط وضع العرض فقط عند انتهاء الاشتراك */}
+      {isReadOnly && accessInfo && (
+        <ReadOnlyBanner access={accessInfo} onOpen={() => setExpiredNoticeDismissed(false)} />
+      )}
+
+      {isReadOnly && accessInfo && !expiredNoticeDismissed && (
+        <SubscriptionExpiredModal
+          user={effectiveUser}
+          access={accessInfo}
+          settings={subSettings}
+          ordersCount={orders.length}
+          productsCount={products.length}
+          onRequestRenewal={handleRenewalRequest}
+          onDismiss={() => setExpiredNoticeDismissed(true)}
+        />
+      )}
 
       {/* Floating Toast Notification */}
       {toast && (
@@ -1331,6 +1412,8 @@ export default function App() {
         )}
 
         {/* AUDIT LOG TAB (Admin only) */}
+        {activeTab === 'profits' && (isAdmin || isSubscriber) && <ProfitView brands={brands} isAdmin={isAdmin} />}
+
         {activeTab === 'integrations' && (isAdmin || isModerator || isAffiliate || isSubscriber) && (
           <IntegrationsView currentUser={effectiveUser} />
         )}
@@ -1367,6 +1450,15 @@ export default function App() {
               ))}
             </div>
           </div>
+        )}
+
+        {/* SUBSCRIPTIONS TAB (Admin only) */}
+        {activeTab === 'subscriptions' && isAdmin && (
+          <SubscriptionsView
+            plans={subPlans}
+            settings={subSettings}
+            onSave={handleSaveSubscriptionConfig}
+          />
         )}
 
         {/* TEAM & SETTINGS TAB (Admin only) */}

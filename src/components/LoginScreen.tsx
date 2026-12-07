@@ -1,7 +1,16 @@
-import React, { useState } from 'react';
-import { Lock, Mail, Eye, EyeOff, LogIn, ShieldCheck, AlertCircle, Wrench } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { BrandLogo, BrandName, BrandSubtitle } from '../lib/branding';
+import { Lock, Mail, Eye, EyeOff, LogIn, ShieldCheck, AlertCircle, Wrench, KeyRound, Sparkles } from 'lucide-react';
 import { PWAInstallButton } from './PWAInstallButton';
-import { isSupabaseConfigured, signInWithPassword } from '../lib/supabase';
+import { isSupabaseConfigured, signInWithPassword, requestPasswordReset } from '../lib/supabase';
+import {
+  DEFAULT_SUBSCRIPTION_SETTINGS,
+  PLAN_PERIOD_LABEL,
+  SubscriptionPlan,
+  SubscriptionSettings,
+  loadSubscriptionConfig,
+  publicPlans,
+} from '../lib/subscriptions';
 
 interface LoginScreenProps {
   devAuthEnabled: boolean;
@@ -16,8 +25,25 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ devAuthEnabled, onDevL
   const [rememberMe, setRememberMe] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // نسيت كلمة المرور
+  const [mode, setMode] = useState<'login' | 'forgot'>('login');
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetSent, setResetSent] = useState(false);
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetLimited, setResetLimited] = useState(false);
 
   const supabaseReady = isSupabaseConfigured();
+  const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
+  const [subSettings, setSubSettings] = useState<SubscriptionSettings>(DEFAULT_SUBSCRIPTION_SETTINGS);
+
+  useEffect(() => {
+    loadSubscriptionConfig().then((cfg) => {
+      setPlans(cfg.plans);
+      setSubSettings(cfg.settings);
+    });
+  }, []);
+
+  const shownPlans = useMemo(() => publicPlans(plans, subSettings), [plans, subSettings]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -43,6 +69,19 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ devAuthEnabled, onDevL
     // عند النجاح يلتقط التطبيق الجلسة تلقائياً ويحمّل الملف التعريفي
   };
 
+  const handleForgot = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const normalizedEmail = resetEmail.trim().toLowerCase();
+    if (!normalizedEmail) return;
+    setResetBusy(true);
+    const { error: resetError } = await requestPasswordReset(normalizedEmail);
+    setResetBusy(false);
+    // نفس الرد سواء الإيميل مسجّل أو لأ (ماينفعش حد يعرف مين عنده حساب).
+    // بنفرّق بس لو المشكلة تشغيلية زي حد الإرسال، وده مايكشفش حاجة عن الحساب.
+    setResetLimited(Boolean(resetError && /rate|limit|too many|exceed/i.test(resetError)));
+    setResetSent(true);
+  };
+
   return (
     <div
       dir="rtl"
@@ -51,18 +90,36 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ devAuthEnabled, onDevL
       <div className="w-full max-w-md space-y-5">
         {/* Brand Header */}
         <div className="text-center space-y-2">
-          <div className="w-12 h-12 rounded-xl bg-slate-900 text-white font-bold text-xl flex items-center justify-center mx-auto border border-slate-800 shadow-sm">
-            BF
-          </div>
+          <BrandLogo size="lg" className="mx-auto" />
           <div>
             <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-              براند فلو <span className="text-indigo-600 font-mono text-lg">BrandFlow ERP</span>
+              <BrandName /> <span className="text-indigo-600 font-mono text-lg"><BrandSubtitle /></span>
             </h1>
             <p className="text-xs text-slate-500 mt-1">
               نظام إدارة الأوردرات والتصنيع والمخزون والعمل الجماعي
             </p>
           </div>
         </div>
+
+        {/* شارة الاشتراك — تظهر فقط لو الإدارة فتحت الأسعار للجمهور */}
+        {shownPlans.length > 0 && (
+          <div className="bg-white rounded-2xl border border-indigo-200 shadow-sm p-3">
+            <p className="text-[11px] font-bold text-indigo-900 flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5" />
+              النظام باشتراك
+              {subSettings.trialDays > 0 && (
+                <span className="text-emerald-700 font-bold">— أول {subSettings.trialDays} أيام مجاناً</span>
+              )}
+            </p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {shownPlans.map((pl) => (
+                <span key={pl.id} className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-indigo-50 text-[10px] font-bold text-indigo-800">
+                  {pl.name}: <span className="font-mono">{pl.priceEgp.toLocaleString('ar-EG')} ج.م</span> / {PLAN_PERIOD_LABEL[pl.period]}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Login Card */}
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-7 space-y-5">
@@ -91,7 +148,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ devAuthEnabled, onDevL
             </div>
           )}
 
-          {supabaseReady && (
+          {supabaseReady && mode === 'login' && (
             <form onSubmit={handleSubmit} className="space-y-4 text-xs">
               <div>
                 <label className="font-bold text-slate-700 block mb-1.5">البريد الإلكتروني</label>
@@ -154,6 +211,72 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ devAuthEnabled, onDevL
               >
                 <LogIn className="w-4 h-4" />
                 <span>{busy ? 'جارٍ تسجيل الدخول...' : 'دخول إلى لوحة التحكم'}</span>
+              </button>
+
+              {import.meta.env.VITE_ENABLE_PASSWORD_RESET === 'true' && (
+                <button
+                  type="button"
+                  onClick={() => { setMode('forgot'); setError(null); setResetEmail(email); setResetSent(false); setResetLimited(false); }}
+                  className="w-full text-center text-[11px] font-bold text-slate-500 hover:text-indigo-700 transition-colors flex items-center justify-center gap-1"
+                >
+                  <KeyRound className="w-3.5 h-3.5" />
+                  <span>نسيت كلمة المرور؟</span>
+                </button>
+              )}
+            </form>
+          )}
+
+          {supabaseReady && mode === 'forgot' && (
+            <form onSubmit={handleForgot} className="space-y-4 text-xs">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 mb-1">استعادة كلمة المرور</h3>
+                <p className="text-[11px] text-slate-500">اكتب البريد الإلكتروني المسجّل في النظام، وهيوصلك لينك تغيّر منه كلمة المرور.</p>
+              </div>
+
+              {resetSent ? (
+                <div className="space-y-2">
+                  <div className="p-3 bg-indigo-50 border border-indigo-200 text-indigo-900 rounded-xl text-xs font-bold leading-6">
+                    لو البريد ده مسجّل عندنا، هيوصلك خلال دقايق لينك لتغيير كلمة المرور. راجع صندوق الوارد والـSpam.
+                  </div>
+                  {resetLimited && (
+                    <p className="text-[11px] text-amber-700">لو جربت أكتر من مرة في وقت قصير، استنى شوية قبل ما تحاول تاني.</p>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1.5">البريد الإلكتروني</label>
+                    <div className="relative">
+                      <Mail className="w-4 h-4 text-slate-400 absolute right-3 top-3" />
+                      <input
+                        type="email"
+                        required
+                        autoComplete="email"
+                        value={resetEmail}
+                        onChange={(e) => setResetEmail(e.target.value)}
+                        placeholder="name@brandflow.com"
+                        dir="ltr"
+                        className="w-full pr-10 pl-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 font-mono text-left focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all"
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={resetBusy}
+                    className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-bold text-xs rounded-xl transition-colors flex items-center justify-center gap-2 shadow-xs"
+                  >
+                    <Mail className="w-4 h-4" />
+                    <span>{resetBusy ? 'جارٍ الإرسال...' : 'ابعت لينك تغيير كلمة المرور'}</span>
+                  </button>
+                </>
+              )}
+
+              <button
+                type="button"
+                onClick={() => { setMode('login'); setResetSent(false); setResetLimited(false); }}
+                className="w-full text-center text-[11px] font-bold text-slate-500 hover:text-slate-800 transition-colors"
+              >
+                رجوع لتسجيل الدخول
               </button>
             </form>
           )}

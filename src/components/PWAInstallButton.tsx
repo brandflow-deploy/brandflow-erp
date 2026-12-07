@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { BrandSubtitle } from '../lib/branding';
 import { Smartphone, Download, X, Share, PlusSquare, Copy, Check, ExternalLink } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
@@ -68,7 +69,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'n
             <div className="flex items-center justify-between px-5 py-4 bg-slate-900 text-white">
               <div className="flex items-center gap-2">
                 <Smartphone className="w-5 h-5 text-emerald-400" />
-                <h3 className="text-sm font-bold">تنزيل وتثبيت BrandFlow ERP على الموبايل</h3>
+                <h3 className="text-sm font-bold">تنزيل وتثبيت <BrandSubtitle /> على الموبايل</h3>
               </div>
               <button
                 type="button"

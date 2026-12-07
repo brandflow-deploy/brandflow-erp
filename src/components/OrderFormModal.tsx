@@ -36,6 +36,7 @@ export const OrderFormModal: React.FC<OrderFormModalProps> = ({
   const [notes, setNotes] = useState('');
   const [customerShipping, setCustomerShipping] = useState<number>(65);
   const [actualShippingCost, setActualShippingCost] = useState<number>(55);
+  const [shippingCompany, setShippingCompany] = useState('');
   const [extraExpenses, setExtraExpenses] = useState<number>(0);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -130,6 +131,7 @@ export const OrderFormModal: React.FC<OrderFormModalProps> = ({
       setNotes(orderToEdit.notes || '');
       setCustomerShipping(orderToEdit.customerShipping);
       setActualShippingCost(orderToEdit.actualShippingCost);
+      setShippingCompany(orderToEdit.shippingCompany || '');
       setExtraExpenses(orderToEdit.extraExpenses || 0);
       setItems(
         orderToEdit.items.map((it) => ({
@@ -335,6 +337,7 @@ export const OrderFormModal: React.FC<OrderFormModalProps> = ({
       customerShipping: Number(customerShipping),
       totalAmount,
       actualShippingCost: Number(actualShippingCost),
+      shippingCompany: shippingCompany.trim() || undefined,
       extraExpenses: Number(extraExpenses),
       totalRawCost,
       totalManufacturingCost,
@@ -805,6 +808,19 @@ export const OrderFormModal: React.FC<OrderFormModalProps> = ({
                   value={customerShipping}
                   onChange={(e) => setCustomerShipping(parseFloat(e.target.value) || 0)}
                   className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg font-mono font-bold text-slate-900 read-only:bg-slate-100"
+                />
+              </div>
+
+              <div>
+                <label className="text-[11px] font-semibold text-slate-600 block mb-1">
+                  شركة الشحن:
+                </label>
+                <input
+                  type="text"
+                  value={shippingCompany}
+                  onChange={(e) => setShippingCompany(e.target.value)}
+                  placeholder="مثال: أرامكس / بوسطة / مندوب خاص"
+                  className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-900"
                 />
               </div>
 

@@ -176,12 +176,59 @@ app.get('/api/health', (req, res) => {
 });
 
 // API: تسجيل مسوّق جديد (عام — الحساب يبقى بانتظار موافقة المدير)
+async function getTrialDays(): Promise<number> {
+  try {
+    const { data } = await supabaseService!
+      .from('app_settings')
+      .select('value')
+      .eq('key', 'subscription_settings')
+      .maybeSingle();
+    const parsed = data?.value ? JSON.parse(String(data.value)) : {};
+    const n = Number(parsed?.trialDays);
+    return Number.isFinite(n) ? Math.max(0, n) : 7;
+  } catch {
+    return 7;
+  }
+}
+
+/** إرسال بريد تنبيه — يعمل فقط لو RESEND_API_KEY و MAIL_FROM مضبوطين على السيرفر */
+async function sendExpiryEmail(user: any, daysLeft: number, endMs: number): Promise<string> {
+  const apiKey = process.env.RESEND_API_KEY;
+  const from = process.env.MAIL_FROM;
+  if (!apiKey || !from || !user?.email) return 'no_channel';
+  const endDate = new Date(endMs).toLocaleDateString('ar-EG');
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        from,
+        to: [user.email],
+        subject:
+          daysLeft <= 3
+            ? `تأكيد: اشتراكك في براند فلو بينتهي خلال ${daysLeft} أيام`
+            : `اشتراكك في براند فلو بينتهي خلال ${daysLeft} أيام`,
+        html: `<div dir="rtl" style="font-family:Arial,sans-serif;line-height:1.8">
+          <p>أهلاً ${user.name || ''},</p>
+          <p>اشتراكك في نظام براند فلو بينتهي يوم <b>${endDate}</b> (باقي ${daysLeft} أيام).</p>
+          <p>بياناتك كلها محفوظة، ولما الاشتراك يخلص الحساب بيتحول لوضع العرض فقط (تقدر تشوف بياناتك لكن مش تقدر تضيف أوردرات جديدة) لحد التجديد.</p>
+          <p>للتجديد كلّمنا على واتساب الإدارة.</p>
+        </div>`,
+      }),
+    });
+    return res.ok ? 'sent' : `failed_${res.status}`;
+  } catch {
+    return 'failed';
+  }
+}
+
 app.post('/api/signup', async (req, res) => {
   if (!supabaseService) {
     return res.status(503).json({ error: 'التسجيل غير متاح حالياً، حاول لاحقاً' });
   }
-  const { name, email, password, brandName } = req.body || {};
+  const { name, email, password, brandName, phone, accountType } = req.body || {};
   const cleanName = String(name || '').trim();
+  const cleanPhone = String(phone || '').trim();
   const cleanEmail = String(email || '').trim().toLowerCase();
   const cleanBrand = String(brandName || '').trim();
   const pw = String(password || '');
@@ -231,7 +278,8 @@ app.post('/api/signup', async (req, res) => {
       id: uid,
       name: cleanName,
       email: cleanEmail,
-      role: 'affiliate',
+      phone: cleanPhone || null,
+      role: accountType === 'affiliate' ? 'affiliate' : 'subscriber',
       is_active: false,
       is_owner: false,
       brands_access: [brandId],
@@ -384,6 +432,7 @@ app.post('/api/admin/users', requireAuth, requireAdmin, async (req, res) => {
       id: created.user.id,
       name: String(name).trim(),
       email: String(email).trim().toLowerCase(),
+      phone: String(req.body?.phone || '').trim() || null,
       role,
       is_active: true,
       is_owner: false,
@@ -408,13 +457,20 @@ app.patch('/api/admin/users/:id', requireAuth, requireAdmin, async (req, res) =>
     });
   }
   const { id } = req.params;
-  const { name, role, isActive, brandsAccess, password, subscriptionEndsAt } = req.body || {};
+  const { name, role, isActive, brandsAccess, password, subscriptionEndsAt, phone, trialEndsAt } = req.body || {};
   try {
     const updates: Record<string, any> = {};
     if (typeof name === 'string' && name.trim()) updates.name = name.trim();
     if (typeof role === 'string') updates.role = role;
     if (typeof isActive === 'boolean') updates.is_active = isActive;
     if (Array.isArray(brandsAccess) && brandsAccess.length > 0) updates.brands_access = brandsAccess;
+    if (typeof phone === 'string') updates.phone = phone.trim() || null;
+    if (trialEndsAt === null) updates.trial_ends_at = null;
+    else if (typeof trialEndsAt === 'string' && trialEndsAt.trim()) {
+      const td = new Date(trialEndsAt);
+      if (isNaN(td.getTime())) return res.status(400).json({ error: 'تاريخ التجربة غير صالح' });
+      updates.trial_ends_at = td.toISOString();
+    }
     if (subscriptionEndsAt === null) updates.subscription_ends_at = null;
     else if (typeof subscriptionEndsAt === 'string' && subscriptionEndsAt.trim()) {
       const d = new Date(subscriptionEndsAt);
@@ -426,6 +482,27 @@ app.patch('/api/admin/users/:id', requireAuth, requireAdmin, async (req, res) =>
       const { error } = await supabaseService.from('team_users').update(updates).eq('id', id);
       if (error) return res.status(400).json({ error: error.message });
     }
+    // تفعيل حساب براند جديد: تبدأ فترة التجربة المجانية من لحظة التفعيل
+    if (updates.is_active === true) {
+      const { data: current } = await supabaseService
+        .from('team_users')
+        .select('role, trial_ends_at, subscription_ends_at')
+        .eq('id', id)
+        .maybeSingle();
+      if (
+        current &&
+        current.role === 'subscriber' &&
+        !current.trial_ends_at &&
+        !current.subscription_ends_at &&
+        !updates.trial_ends_at
+      ) {
+        const trialDays = await getTrialDays();
+        if (trialDays > 0) {
+          updates.trial_ends_at = new Date(Date.now() + trialDays * 86_400_000).toISOString();
+        }
+      }
+    }
+
     if (typeof password === 'string' && password.length > 0) {
       if (password.length < 8) {
         return res.status(400).json({ error: 'كلمة المرور يجب ألا تقل عن 8 أحرف' });
@@ -616,6 +693,66 @@ app.post('/api/webhook/orders', async (req, res) => {
 });
 
 // API: التخزين المحلي للتطوير فقط (db.json) - معطل في الإنتاج افتراضياً
+// تنبيهات انتهاء الاشتراك: تُنادى مرة يومياً (cron) قبل الانتهاء بـ7 أيام ثم 3 أيام
+app.post('/api/internal/expiry-reminders', async (req, res) => {
+  const expected = process.env.CRON_SECRET || '';
+  const provided = String(req.headers['x-cron-secret'] || '');
+  if (!expected || provided !== expected) return res.status(401).json({ error: 'unauthorized' });
+  if (!supabaseService) return res.status(503).json({ error: 'service role غير مضبوط' });
+
+  const now = Date.now();
+  try {
+    const { data: users, error } = await supabaseService
+      .from('team_users')
+      .select('id,name,email,phone,role,is_active,trial_ends_at,subscription_ends_at')
+      .eq('role', 'subscriber')
+      .eq('is_active', true);
+    if (error) return res.status(500).json({ error: error.message });
+
+    const results: any[] = [];
+    for (const u of users || []) {
+      const ends = [u.subscription_ends_at, u.trial_ends_at]
+        .filter(Boolean)
+        .map((v: string) => new Date(v).getTime())
+        .filter((t) => t > now);
+      if (ends.length === 0) continue;
+      const endMs = Math.min(...ends);
+      const daysLeft = Math.ceil((endMs - now) / 86_400_000);
+      if (daysLeft !== 7 && daysLeft !== 3) continue;
+
+      const action = `تنبيه انتهاء اشتراك (${daysLeft} أيام)`;
+      const since = new Date(now - 20 * 3_600_000).toISOString();
+      const { data: existing } = await supabaseService
+        .from('audit_logs')
+        .select('id')
+        .eq('user_id', u.id)
+        .eq('action', action)
+        .gte('timestamp', since)
+        .limit(1);
+      if (existing && existing.length > 0) {
+        results.push({ user: u.id, daysLeft, status: 'already_sent' });
+        continue;
+      }
+
+      const emailStatus = await sendExpiryEmail(u, daysLeft, endMs);
+      const phoneStatus = u.phone ? 'queued_no_channel' : 'no_phone';
+      await supabaseService.from('audit_logs').insert({
+        id: `log-${now}-${String(u.id).slice(0, 8)}`,
+        timestamp: new Date().toISOString(),
+        user_id: u.id,
+        user_name: u.name || '',
+        user_role: 'subscriber',
+        action,
+        details: `تنبيه تلقائي قبل انتهاء الاشتراك بـ${daysLeft} أيام — البريد: ${emailStatus} | الموبايل (${u.phone || 'لا يوجد'}): ${phoneStatus}`,
+      });
+      results.push({ user: u.id, daysLeft, emailStatus, phoneStatus });
+    }
+    return res.json({ ok: true, checked: (users || []).length, sent: results.length, results });
+  } catch (e: any) {
+    return res.status(500).json({ error: e?.message || 'خطأ غير متوقع' });
+  }
+});
+
 if (devStorageEnabled) {
   app.get('/api/storage', requireAuth, (req, res) => {
     if (fs.existsSync(DB_FILE)) {

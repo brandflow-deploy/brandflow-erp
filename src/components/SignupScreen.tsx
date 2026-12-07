@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { BrandLogo, BrandName, BrandSubtitle } from '../lib/branding';
 import {
   Lock,
   Mail,
@@ -11,8 +12,19 @@ import {
   User,
   Store,
   ArrowRight,
+  Phone,
+  Megaphone,
+  Sparkles,
 } from 'lucide-react';
 import { isSupabaseConfigured } from '../lib/supabase';
+import {
+  DEFAULT_SUBSCRIPTION_SETTINGS,
+  PLAN_PERIOD_LABEL,
+  SubscriptionPlan,
+  SubscriptionSettings,
+  loadSubscriptionConfig,
+  publicPlans,
+} from '../lib/subscriptions';
 
 interface SignupScreenProps {
   onBackToLogin: () => void;
@@ -28,6 +40,19 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({ onBackToLogin }) => 
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
+  const [phone, setPhone] = useState('');
+  const [accountType, setAccountType] = useState<'brand' | 'affiliate'>('brand');
+  const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
+  const [subSettings, setSubSettings] = useState<SubscriptionSettings>(DEFAULT_SUBSCRIPTION_SETTINGS);
+
+  useEffect(() => {
+    loadSubscriptionConfig().then((cfg) => {
+      setPlans(cfg.plans);
+      setSubSettings(cfg.settings);
+    });
+  }, []);
+
+  const shownPlans = useMemo(() => publicPlans(plans, subSettings), [plans, subSettings]);
 
   const supabaseReady = isSupabaseConfigured();
 
@@ -45,6 +70,10 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({ onBackToLogin }) => 
     }
     if (!cleanEmail) {
       setError('يرجى إدخال البريد الإلكتروني');
+      return;
+    }
+    if (!/^01[0-9]{9}$/.test(phone.trim())) {
+      setError('يرجى إدخال رقم موبايل صحيح (11 رقم يبدأ بـ01)');
       return;
     }
     if (password.length < 8) {
@@ -66,6 +95,8 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({ onBackToLogin }) => 
           email: cleanEmail,
           password,
           brandName: cleanBrand,
+          phone: phone.trim(),
+          accountType,
         }),
       });
       const body = await res.json().catch(() => ({}));
@@ -89,12 +120,10 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({ onBackToLogin }) => 
       <div className="w-full max-w-md space-y-5">
         {/* Brand Header */}
         <div className="text-center space-y-2">
-          <div className="w-12 h-12 rounded-xl bg-slate-900 text-white font-bold text-xl flex items-center justify-center mx-auto border border-slate-800 shadow-sm">
-            BF
-          </div>
+          <BrandLogo size="lg" className="mx-auto" />
           <div>
             <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-              براند فلو <span className="text-indigo-600 font-mono text-lg">BrandFlow ERP</span>
+              <BrandName /> <span className="text-indigo-600 font-mono text-lg"><BrandSubtitle /></span>
             </h1>
             <p className="text-xs text-slate-500 mt-1">
               نظام إدارة الأوردرات والتصنيع والمخزون والعمل الجماعي
@@ -121,6 +150,9 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({ onBackToLogin }) => 
                 <p className="text-xs text-slate-500 leading-relaxed">
                   حسابك الآن قيد المراجعة من الإدارة. بعد الموافقة ستتمكن من تسجيل الدخول
                   ومتابعة أوردرات ومنتجات براندك من نفس الصفحة.
+                  {accountType === 'brand' && subSettings.trialDays > 0 && (
+                    <> وأول {subSettings.trialDays} أيام من التفعيل مجانية.</>
+                  )}
                 </p>
               </div>
               <button
@@ -167,6 +199,64 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({ onBackToLogin }) => 
                   </div>
 
                   <div>
+                    <label className="font-bold text-slate-700 block mb-1.5">أنت مين؟</label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setAccountType('brand')}
+                        className={`p-3 rounded-xl border text-right transition-colors ${
+                          accountType === 'brand'
+                            ? 'border-indigo-500 bg-indigo-50 ring-1 ring-indigo-300'
+                            : 'border-slate-200 bg-slate-50 hover:border-slate-300'
+                        }`}
+                      >
+                        <Store className="w-4 h-4 text-indigo-600 mb-1" />
+                        <p className="font-bold text-slate-900 text-xs">صاحب براند</p>
+                        <p className="text-[10px] text-slate-500 mt-0.5">
+                          {subSettings.trialDays > 0 ? `${subSettings.trialDays} أيام تجربة مجانية` : 'اشتراك شهري'}
+                        </p>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAccountType('affiliate')}
+                        className={`p-3 rounded-xl border text-right transition-colors ${
+                          accountType === 'affiliate'
+                            ? 'border-emerald-500 bg-emerald-50 ring-1 ring-emerald-300'
+                            : 'border-slate-200 bg-slate-50 hover:border-slate-300'
+                        }`}
+                      >
+                        <Megaphone className="w-4 h-4 text-emerald-600 mb-1" />
+                        <p className="font-bold text-slate-900 text-xs">مسوّق</p>
+                        <p className="text-[10px] text-slate-500 mt-0.5">مجاني — عمولة على المبيعات</p>
+                      </button>
+                    </div>
+                  </div>
+
+                  {shownPlans.length > 0 && (
+                    <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-3">
+                      <p className="text-[11px] font-bold text-indigo-900 flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5" />
+                        الأسعار
+                      </p>
+                      <div className="mt-2 space-y-1">
+                        {shownPlans.map((pl) => (
+                          <div key={pl.id} className="flex items-center justify-between text-[11px]">
+                            <span className="text-indigo-900 font-bold">{pl.name}</span>
+                            <span className="font-mono font-black text-indigo-700">
+                              {pl.priceEgp.toLocaleString('ar-EG')} ج.م / {PLAN_PERIOD_LABEL[pl.period]}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                      {subSettings.trialDays > 0 && (
+                        <p className="text-[10px] text-emerald-700 font-bold mt-1.5">
+                          أول {subSettings.trialDays} أيام مجاناً، وبعدها تختار الباقة المناسبة.
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  <div>
                     <label className="font-bold text-slate-700 block mb-1.5">اسم البراند</label>
                     <div className="relative">
                       <Store className="w-4 h-4 text-slate-400 absolute right-3 top-3" />
@@ -196,6 +286,23 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({ onBackToLogin }) => 
                         className="w-full pr-10 pl-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 font-mono text-left focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all"
                       />
                     </div>
+                  </div>
+
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1.5">رقم الموبايل</label>
+                    <div className="relative">
+                      <Phone className="w-4 h-4 text-slate-400 absolute right-3 top-3" />
+                      <input
+                        type="tel"
+                        required
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        placeholder="01xxxxxxxxx"
+                        dir="ltr"
+                        className="w-full pr-10 pl-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 font-mono text-left focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all"
+                      />
+                    </div>
+                    <p className="text-[10px] text-slate-400 mt-1">هنستخدمه في التنبيهات وفي التواصل معاك.</p>
                   </div>
 
                   <div>

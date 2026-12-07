@@ -11,10 +11,12 @@ import {
   Package, 
   Truck,
   RotateCw,
-  Check
+  Check,
+  ClipboardPaste,
+  ChevronDown
 } from 'lucide-react';
 import { Brand, Product, Order, OrderItem, ParsedOrderCandidate, OrderStatus, User } from '../types';
-import { parseSingleOrderText, splitBulkOrdersText, normalizeArabic } from '../utils/parser';
+import { parseSingleOrderText, splitBulkOrdersText, normalizeArabic, extractShippingCompany } from '../utils/parser';
 import { recalculateOrder } from '../utils/calculations';
 
 interface SmartOrderModalProps {
@@ -54,6 +56,37 @@ export const SmartOrderModal: React.FC<SmartOrderModalProps> = ({
     loadDraft()?.activeStep === 'review' ? 'review' : 'input'
   );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [showExamples, setShowExamples] = useState(false);
+  const [pasteNotice, setPasteNotice] = useState<string | null>(null);
+
+  const handlePasteFromClipboard = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (!text || !text.trim()) {
+        setPasteNotice('الحافظة فاضية — انسخي رسالة العميل الأول');
+        return;
+      }
+      setRawText((prev: string) => (prev && prev.trim() ? `${prev}\n\n${text}` : text));
+      setPasteNotice(null);
+    } catch {
+      setPasteNotice('المتصفح منع القراءة من الحافظة — اضغطي جوه الصندوق واعملي لصق (Ctrl+V)');
+    }
+  };
+
+  const candidateIssues = (c: ParsedOrderCandidate) => {
+    const digits = (c.customerPhone || '').replace(/\D/g, '');
+    return {
+      customerName:
+        !c.customerName || c.customerName.trim().length < 2 || c.customerName.includes('بدون اسم'),
+      customerPhone: digits.length < 8,
+      customerAddress: !c.customerAddress || c.customerAddress.trim().length < 5,
+      brandId: !c.brandId,
+      items:
+        !c.items ||
+        c.items.length === 0 ||
+        c.items.some((it) => !it.productName || !it.productName.trim() || !it.unitPrice),
+    };
+  };
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -223,6 +256,7 @@ export const SmartOrderModal: React.FC<SmartOrderModalProps> = ({
           actualShippingCost: ord.actualShippingCost || 50,
           status: (ord.status as OrderStatus) || 'manufacturing',
           notes: ord.notes || '',
+          shippingCompany: ord.shippingCompany || extractShippingCompany(rawText),
           confidence: 0.95,
           rawInput: rawText,
         }));
@@ -464,6 +498,7 @@ export const SmartOrderModal: React.FC<SmartOrderModalProps> = ({
         profitMargin,
         status: cand.status || 'manufacturing',
         notes: cand.notes,
+        shippingCompany: cand.shippingCompany?.trim() || undefined,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
         createdBy: `${currentUser.name} (استيراد ذكي)`,
@@ -514,40 +549,54 @@ export const SmartOrderModal: React.FC<SmartOrderModalProps> = ({
           
           {activeStep === 'input' ? (
             <div className="space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-3 flex-wrap">
                 <label className="text-xs font-bold text-slate-800">
                   الصقي رسائل الأوردرات هنا (من واتساب، إنستجرام، فيسبوك، إلخ):
                 </label>
                 <div className="flex items-center gap-2 text-xs">
-                  <span className="text-slate-400">نماذج تجريبية:</span>
                   <button
-                    onClick={loadSampleSingle}
-                    className="text-indigo-600 hover:underline font-semibold"
+                    type="button"
+                    onClick={handlePasteFromClipboard}
+                    className="px-3 py-1.5 text-[11px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 rounded-lg transition-colors flex items-center gap-1.5"
                   >
-                    أوردر فردي
+                    <ClipboardPaste className="w-3.5 h-3.5" />
+                    <span>لصق من الحافظة</span>
                   </button>
-                  <span className="text-slate-300">|</span>
                   <button
-                    onClick={loadSampleMultiple}
-                    className="text-indigo-600 hover:underline font-semibold"
+                    type="button"
+                    onClick={() => setShowExamples((v) => !v)}
+                    className="px-3 py-1.5 text-[11px] font-semibold text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors flex items-center gap-1"
                   >
-                    مجموعة أوردرات
+                    <span>أمثلة</span>
+                    <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showExamples ? 'rotate-180' : ''}`} />
                   </button>
                 </div>
               </div>
 
+              {showExamples && (
+                <div className="flex items-center gap-3 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+                  <span className="text-slate-500">نماذج تجريبية:</span>
+                  <button onClick={loadSampleSingle} className="text-indigo-600 hover:underline font-semibold">
+                    أوردر فردي
+                  </button>
+                  <span className="text-slate-300">|</span>
+                  <button onClick={loadSampleMultiple} className="text-indigo-600 hover:underline font-semibold">
+                    مجموعة أوردرات
+                  </button>
+                </div>
+              )}
+
+              {pasteNotice && (
+                <div className="p-2.5 bg-amber-50 border border-amber-200 text-amber-900 text-[11px] rounded-lg flex items-center gap-2">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{pasteNotice}</span>
+                </div>
+              )}
+
               <textarea
                 value={rawText}
                 onChange={(e) => setRawText(e.target.value)}
-                placeholder="مثال:
-الاسم: سارة أحمد
-العنوان: مدينة نصر ش مكرم عبيد عمارة 14
-الموبايل: 01012345678
-البراند: لورا ديزاين
-المنتج: فستان حرير مطرز يدوي
-مبلغ الاوردر: 750
-الشحن: 65
-الحالة: بيتصنع..."
+                placeholder="الصقي نص الرسالة هنا… أو استخدمي زر «لصق من الحافظة» فوق"
                 rows={12}
                 className="w-full p-4 text-xs font-mono bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white text-slate-900 transition-all leading-relaxed"
               />
@@ -603,6 +652,26 @@ export const SmartOrderModal: React.FC<SmartOrderModalProps> = ({
                 </button>
               </div>
 
+              {(() => {
+                const missing = parsedCandidates.reduce(
+                  (n, c) => n + Object.values(candidateIssues(c)).filter(Boolean).length,
+                  0
+                );
+                return missing > 0 ? (
+                  <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 text-[11px] rounded-xl flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>
+                      {missing} حقل محتاج مراجعة قبل الحفظ — الحقول الناقصة معلّمة بالأحمر جوه كل أوردر.
+                    </span>
+                  </div>
+                ) : (
+                  <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] rounded-xl flex items-center gap-2">
+                    <CheckCircle className="w-4 h-4 shrink-0" />
+                    <span>كل الحقول اتقرأت — جاهزة للحفظ.</span>
+                  </div>
+                );
+              })()}
+
               {/* Datalist for candidate products autocomplete */}
               <datalist id="smart-products-list">
                 {catalogProducts.map((p) => (
@@ -617,6 +686,8 @@ export const SmartOrderModal: React.FC<SmartOrderModalProps> = ({
               {/* Cards of Extracted Candidates */}
               <div className="space-y-4">
                 {parsedCandidates.map((cand, idx) => {
+                  const issues = candidateIssues(cand);
+                  const issueCount = Object.values(issues).filter(Boolean).length;
                   return (
                     <div
                       key={idx}
@@ -630,6 +701,15 @@ export const SmartOrderModal: React.FC<SmartOrderModalProps> = ({
                           <span className="text-xs font-bold text-slate-800">
                             أوردر رقم مقترح: ORD-{nextOrderNumber + idx}
                           </span>
+                          {issueCount > 0 ? (
+                            <span className="text-[10px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-md px-1.5 py-0.5">
+                              {issueCount} حقل محتاج مراجعة
+                            </span>
+                          ) : (
+                            <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md px-1.5 py-0.5">
+                              مكتمل
+                            </span>
+                          )}
                         </div>
                         <button
                           onClick={() => removeCandidate(idx)}
@@ -650,7 +730,9 @@ export const SmartOrderModal: React.FC<SmartOrderModalProps> = ({
                             type="text"
                             value={cand.customerName}
                             onChange={(e) => updateCandidateField(idx, 'customerName', e.target.value)}
-                            className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 font-semibold"
+                            className={`w-full px-2.5 py-1.5 rounded-lg text-slate-900 font-semibold border ${
+                              issues.customerName ? 'bg-rose-50 border-rose-300' : 'bg-slate-50 border-slate-200'
+                            }`}
                           />
                         </div>
 
@@ -662,7 +744,9 @@ export const SmartOrderModal: React.FC<SmartOrderModalProps> = ({
                             type="text"
                             value={cand.customerPhone}
                             onChange={(e) => updateCandidateField(idx, 'customerPhone', e.target.value)}
-                            className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 font-mono"
+                            className={`w-full px-2.5 py-1.5 rounded-lg text-slate-900 font-mono border ${
+                              issues.customerPhone ? 'bg-rose-50 border-rose-300' : 'bg-slate-50 border-slate-200'
+                            }`}
                           />
                         </div>
 
@@ -709,7 +793,9 @@ export const SmartOrderModal: React.FC<SmartOrderModalProps> = ({
                           type="text"
                           value={cand.customerAddress}
                           onChange={(e) => updateCandidateField(idx, 'customerAddress', e.target.value)}
-                          className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 text-xs"
+                          className={`w-full px-2.5 py-1.5 rounded-lg text-slate-900 text-xs border ${
+                            issues.customerAddress ? 'bg-rose-50 border-rose-300' : 'bg-slate-50 border-slate-200'
+                          }`}
                         />
                       </div>
 
@@ -905,6 +991,19 @@ export const SmartOrderModal: React.FC<SmartOrderModalProps> = ({
                               />
                             </div>
                           )}
+
+                        <div>
+                          <label className="text-[11px] font-bold text-slate-600 block mb-1">
+                            شركة الشحن:
+                          </label>
+                          <input
+                            type="text"
+                            value={cand.shippingCompany || ''}
+                            onChange={(e) => updateCandidateField(idx, 'shippingCompany', e.target.value)}
+                            placeholder="مثال: أرامكس / بوسطة / مندوب خاص"
+                            className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-900"
+                          />
+                        </div>
 
                         <div>
                           <label className="text-[11px] font-bold text-slate-600 block mb-1">

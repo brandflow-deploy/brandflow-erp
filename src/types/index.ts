@@ -14,7 +14,7 @@ export type UserRole =
   | 'affiliate'   // مسوّق بالعمولة (براند واحد خاص به: أوردراته ومنتجاته ومخزونه للعرض + عمولته، بدون تكاليف)
   | 'subscriber'; // عميل مشترك خارجي (براند واحد خاص به مثل المسوّق، لكن يرى تكاليف منتجاته وأوردراته)
 
-export type AppTab = 'dashboard' | 'orders' | 'catalog' | 'brands' | 'integrations' | 'audit' | 'settings';
+export type AppTab = 'dashboard' | 'orders' | 'catalog' | 'brands' | 'integrations' | 'profits' | 'audit' | 'settings' | 'subscriptions';
 
 // شركة شحن مرتبطة بحساب مستخدم (قسم الربط) — تزامن الحالات يُفعَّل لاحقاً بعد جاهزية التعاقدات
 export interface ShippingCompany {
@@ -110,6 +110,7 @@ export interface Order {
   customerShipping: number;    // سعر الشحن المحصل من العميل
   totalAmount: number;         // المبلغ الإجمالي (itemsSubtotal + customerShipping)
   actualShippingCost: number;  // تكلفة الشحن الفعلية لشركة الشحن
+  shippingCompany?: string;    // اسم شركة الشحن (مين شايل الأوردر)
   extraExpenses: number;       // مصاريف إضافية (تغليف، كروت، هدايا)
   totalRawCost: number;        // إجمالي تكلفة المنتجات قبل التصنيع
   totalManufacturingCost: number; // إجمالي تكاليف التصنيع
@@ -138,7 +139,9 @@ export interface User {
   isOwner?: boolean;           // true for system owner
   createdAt?: string;
   brandsAccess?: string[];     // ['all'] أو قائمة معرفات براندات محددة يحق له رؤيتها
-  subscriptionEndsAt?: string | null; // تاريخ انتهاء الاشتراك اليدوي للعميل المشترك (يتوقف الحساب تلقائياً بعده)
+  phone?: string;               // رقم الموبايل المسجّل (للتنبيهات وللإدارة)
+  trialEndsAt?: string | null;  // نهاية التجربة المجانية للعميل المشترك
+  subscriptionEndsAt?: string | null; // تاريخ انتهاء الاشتراك المدفوع للعميل المشترك
 }
 
 export interface AuditLog {
@@ -182,6 +185,7 @@ export interface ParsedOrderCandidate {
   actualShippingCost?: number;
   status?: OrderStatus;
   notes?: string;
+  shippingCompany?: string;
   confidence: number;
   rawInput: string;
 }

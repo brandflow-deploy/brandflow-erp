@@ -65,7 +65,7 @@ export const OrdersListView: React.FC<OrdersListViewProps> = ({
   const isAffiliate = currentUser.role === 'affiliate';
   const canViewFinancials = isAdmin || isSubscriber;
   const canViewCommission = isAdmin || isAffiliate;
-  const columnCount = 8 + (canViewFinancials ? 1 : 0) + (canViewCommission ? 1 : 0);
+  const columnCount = 9 + (canViewFinancials ? 2 : 0) + (canViewCommission ? 1 : 0);
   const canCreateOrders = isAdmin || currentUser.role === 'moderator' || isAffiliate || isSubscriber;
   const canDelete = isAdmin;
   // مسؤول الشحن: لا ينشئ ولا يعدّل بيانات الأوردر، يحدّث حالات الشحن والتسليم ويطبع البوالص فقط
@@ -390,10 +390,24 @@ export const OrdersListView: React.FC<OrdersListViewProps> = ({
       {/* Main Table */}
       <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
-          <table className="w-full text-right text-xs">
+          <table className="w-full table-fixed text-right text-xs">
+            <colgroup>
+              <col className="w-8" />
+              <col className="w-[92px]" />
+              <col className="w-[150px]" />
+              <col className="w-[66px]" />
+              <col className="w-[150px]" />
+              <col className="w-[82px]" />
+              {canViewFinancials && <col className="w-[104px]" />}
+              {canViewFinancials && <col className="w-[104px]" />}
+              {canViewCommission && <col className="w-[104px]" />}
+              <col className="w-[92px]" />
+              <col className="w-[92px]" />
+              <col className="w-[96px]" />
+            </colgroup>
             <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
               <tr>
-                <th className="px-4 py-3.5 w-10 text-center">
+                <th className="px-2.5 py-3 w-10 text-center">
                   <button
                     onClick={toggleSelectAll}
                     className="p-1 hover:text-indigo-600"
@@ -407,21 +421,25 @@ export const OrdersListView: React.FC<OrdersListViewProps> = ({
                     )}
                   </button>
                 </th>
-                <th className="px-4 py-3.5">رقم الأوردر</th>
-                <th className="px-4 py-3.5">العميل والموبايل</th>
-                <th className="px-4 py-3.5">البراند</th>
-                <th className="px-4 py-3.5">المنتجات والكميات</th>
-                <th className="px-4 py-3.5">المبلغ والشحن</th>
+                <th className="px-2.5 py-3 whitespace-nowrap">رقم الأوردر</th>
+                <th className="px-2.5 py-3 whitespace-nowrap">العميل والموبايل</th>
+                <th className="px-2.5 py-3 whitespace-nowrap">البراند</th>
+                <th className="px-2.5 py-3 whitespace-nowrap">المنتجات والكميات</th>
+                <th className="px-2.5 py-3 whitespace-nowrap">المبلغ والشحن</th>
                 {canViewFinancials && (
-                  <th className="px-4 py-3.5">التكلفة وصافي المكسب</th>
+                  <th className="px-2.5 py-3 whitespace-nowrap">التكلفة الإجمالية</th>
+                )}
+                {canViewFinancials && (
+                  <th className="px-2.5 py-3 whitespace-nowrap">صافي المكسب</th>
                 )}
                 {canViewCommission && (
-                  <th className="px-4 py-3.5" title="العمولة تُصبح مستحقة الصرف بعد التسليم والتحصيل حسب إعداد الإدارة">
+                  <th className="px-2.5 py-3" title="العمولة تُصبح مستحقة الصرف بعد التسليم والتحصيل حسب إعداد الإدارة">
                     العمولة
                   </th>
                 )}
-                <th className="px-4 py-3.5">حالة الأوردر</th>
-                <th className="px-4 py-3.5 text-left">إجراءات</th>
+                <th className="px-2.5 py-3 whitespace-nowrap">شركة الشحن</th>
+                <th className="px-2.5 py-3 whitespace-nowrap">حالة الأوردر</th>
+                <th className="px-2.5 py-3 text-left whitespace-nowrap">إجراءات</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -451,7 +469,7 @@ export const OrdersListView: React.FC<OrdersListViewProps> = ({
                         isSelected ? 'bg-indigo-50/30' : ''
                       }`}
                     >
-                      <td className="px-4 py-3 text-center">
+                      <td className="px-2.5 py-2.5 text-center">
                         <button
                           onClick={() => toggleSelectOrder(order.id)}
                           aria-label="تحديد هذا الأوردر"
@@ -465,10 +483,10 @@ export const OrdersListView: React.FC<OrdersListViewProps> = ({
                       </td>
 
                       <td
-                        className="px-4 py-3 cursor-pointer"
+                        className="px-2.5 py-2.5 cursor-pointer"
                         onClick={() => onEditOrder(order)}
                       >
-                        <div className="font-mono font-bold text-indigo-600 hover:text-indigo-800 text-xs">
+                        <div className="font-mono font-bold text-indigo-600 hover:text-indigo-800 text-xs whitespace-nowrap">
                           {order.orderNumber}
                         </div>
                         <div className="text-[11px] text-slate-400 font-mono">
@@ -480,31 +498,34 @@ export const OrdersListView: React.FC<OrdersListViewProps> = ({
                       </td>
 
                       <td
-                        className="px-4 py-3 cursor-pointer"
+                        className="px-2.5 py-2.5 cursor-pointer"
                         onClick={() => onEditOrder(order)}
                       >
-                        <div className="font-bold text-slate-900 hover:text-indigo-600 transition-colors">
+                        <div className="font-bold text-slate-900 hover:text-indigo-600 transition-colors truncate">
                           {order.customerName}
                         </div>
                         <div className="text-[11px] font-mono text-slate-500">
                           {order.customerPhone}
                         </div>
                         <div
-                          className="text-[11px] text-slate-400 truncate max-w-44"
+                          className="text-[11px] text-slate-400 truncate max-w-[190px]"
                           title={order.customerAddress}
                         >
                           {order.city} · {order.customerAddress}
                         </div>
                       </td>
 
-                      <td className="px-4 py-3 font-semibold text-slate-800">
-                        <span className="text-indigo-600 font-bold block">
+                      <td className="px-2.5 py-2.5 font-semibold text-slate-800">
+                        <span className="text-indigo-600 font-bold block truncate">
                           {order.brandName}
+                        </span>
+                        <span className="text-[10px] text-slate-400 font-mono">
+                          {brands.find((b) => b.id === order.brandId)?.code}
                         </span>
                       </td>
 
-                      <td className="px-4 py-3">
-                        <div className="space-y-0.5 max-w-56">
+                      <td className="px-2.5 py-2.5">
+                        <div className="space-y-0.5 max-w-48">
                           {order.items.map((it, idx) => (
                             <div
                               key={idx}
@@ -517,46 +538,62 @@ export const OrdersListView: React.FC<OrdersListViewProps> = ({
                             </div>
                           ))}
                         </div>
+                        <div className="text-[10px] text-slate-400 font-mono mt-0.5">
+                          منتجات {order.itemsSubtotal}
+                        </div>
                         {order.notes && (
-                          <div className="text-[10px] text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded mt-1 truncate max-w-56">
+                          <div className="text-[10px] text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded mt-1 truncate max-w-48">
                             ملاحظة: {order.notes}
                           </div>
                         )}
                       </td>
 
-                      <td className="px-4 py-3">
+                      <td className="px-2.5 py-2.5">
                         <div className="font-mono tabular-nums font-bold text-slate-900">
                           {formatCurrency(order.totalAmount, currency)}
                         </div>
-                        <div className="text-[11px] text-slate-400 font-mono">
-                          منتجات: {order.itemsSubtotal} + شحن: {order.customerShipping}
+                        <div className="text-[10px] text-slate-400 font-mono">
+                          شحن {order.customerShipping}
                         </div>
                       </td>
 
                       {canViewFinancials && (
-                        <td className="px-4 py-3">
-                          <div className="font-mono tabular-nums font-bold text-emerald-600 text-xs">
-                            +{formatCurrency(order.netProfit, currency)} ({order.profitMargin}%)
+                        <td className="px-2.5 py-2.5">
+                          <div className="font-mono tabular-nums font-bold text-slate-900 text-xs whitespace-nowrap">
+                            {formatCurrency(order.totalCost, currency)}
                           </div>
-                          <div className="text-[10px] text-slate-400 font-mono">
-                            خام: {order.totalRawCost} · تصنيع: {order.totalManufacturingCost}
+                          <div className="text-[10px] text-slate-400 font-mono leading-tight">
+                            خام {order.totalRawCost} · تصنيع {order.totalManufacturingCost}
+                            <br />
+                            شحن {order.actualShippingCost}
+                            {order.extraExpenses ? ` · إضافي ${order.extraExpenses}` : ''}
+                          </div>
+                        </td>
+                      )}
+                      {canViewFinancials && (
+                        <td className="px-2.5 py-2.5">
+                          <div className="font-mono tabular-nums font-bold text-emerald-600 text-xs whitespace-nowrap">
+                            +{formatCurrency(order.netProfit, currency)}
+                          </div>
+                          <div className="text-[10px] text-slate-400 font-mono leading-tight">
+                            هامش {order.profitMargin}%
                           </div>
                         </td>
                       )}
 
                       {canViewCommission && (
-                        <td className="px-4 py-3">
+                        <td className="px-2.5 py-2.5">
                           <div className={`font-mono tabular-nums font-bold text-xs ${isCommissionDue(order) ? 'text-emerald-700' : 'text-violet-700'}`}>
                             {formatCurrency(orderCommission(order), currency)}
                           </div>
                           {isCommissionDue(order) ? (
                             <div className="text-[9px] font-bold text-emerald-600">مستحقة للصرف</div>
                           ) : order.status !== 'delivered' ? (
-                            <div className="text-[9px] text-slate-400">تقديرية — تُستحق بعد التسليم والتحصيل</div>
+                            <div className="text-[9px] text-slate-400 leading-tight">تقديرية بعد التسليم</div>
                           ) : !order.collectedAt ? (
-                            <div className="text-[9px] text-amber-600">تقديرية — تم التسليم، بانتظار تسجيل التحصيل</div>
+                            <div className="text-[9px] text-amber-600 leading-tight">بانتظار التحصيل</div>
                           ) : (
-                            <div className="text-[9px] text-slate-400">تقديرية — مستحقة بعد {commissionDueDelayDays} يوم من التسليم</div>
+                            <div className="text-[9px] text-slate-400 leading-tight">بعد {commissionDueDelayDays} يوم من التسليم</div>
                           )}
                           {currentUser.role === 'admin' &&
                             order.status === 'delivered' &&
@@ -564,7 +601,7 @@ export const OrdersListView: React.FC<OrdersListViewProps> = ({
                             onMarkOrderCollected && (
                               <button
                                 onClick={() => onMarkOrderCollected(order.id)}
-                                className="mt-1 px-2 py-0.5 text-[10px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors"
+                                className="mt-1 px-1.5 py-0.5 text-[9px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors whitespace-nowrap"
                               >
                                 تسجيل التحصيل
                               </button>
@@ -577,7 +614,16 @@ export const OrdersListView: React.FC<OrdersListViewProps> = ({
                         </td>
                       )}
 
-                      <td className="px-4 py-3">
+                      <td className="px-2.5 py-2.5">
+                        <div
+                          className="text-xs font-semibold text-slate-700 truncate"
+                          title={order.shippingCompany || ''}
+                        >
+                          {order.shippingCompany || '—'}
+                        </div>
+                      </td>
+
+                      <td className="px-2.5 py-2.5">
                         <select
                           aria-label="تغيير حالة الأوردر"
                           value={order.status}
@@ -599,7 +645,7 @@ export const OrdersListView: React.FC<OrdersListViewProps> = ({
                         </select>
                       </td>
 
-                      <td className="px-4 py-3 text-left">
+                      <td className="px-2.5 py-2.5 text-left">
                         <div className="flex items-center justify-end gap-1">
                           <button
                             onClick={() => onEditOrder(order)}

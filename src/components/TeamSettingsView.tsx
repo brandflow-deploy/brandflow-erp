@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { BrandingSettingsCard } from './BrandingSettingsCard';
 import {
   Users,
   UserPlus,
@@ -42,6 +43,17 @@ const ROLE_LABELS: Record<UserRole, string> = {
   affiliate: 'مسوّق بالعمولة',
   subscriber: 'عميل مشترك',
 };
+
+type SettingsSection = 'team' | 'branding' | 'general' | 'backup' | 'cloud' | 'danger';
+
+const SETTINGS_SECTIONS: { key: SettingsSection; label: string }[] = [
+  { key: 'team', label: 'الفريق والصلاحيات' },
+  { key: 'branding', label: 'الهوية والاسم' },
+  { key: 'general', label: 'الإعدادات العامة' },
+  { key: 'backup', label: 'النسخ الاحتياطي' },
+  { key: 'cloud', label: 'الربط السحابي' },
+  { key: 'danger', label: 'منطقة خطر' },
+];
 
 const ROLE_DESCRIPTIONS: Record<UserRole, string> = {
   admin: 'صلاحية كاملة: الأرباح، التكاليف، الفريق، والحذف',
@@ -87,6 +99,7 @@ export const TeamSettingsView: React.FC<TeamSettingsViewProps> = ({
   const [allBrands, setAllBrands] = useState(true);
   const [selectedBrands, setSelectedBrands] = useState<string[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
+  const [section, setSection] = useState<SettingsSection>('team');
   const [busy, setBusy] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -267,6 +280,25 @@ export const TeamSettingsView: React.FC<TeamSettingsViewProps> = ({
     }
   };
 
+  const handleGrantFree = async (u: User, days: number) => {
+    const base =
+      u.subscriptionEndsAt && new Date(u.subscriptionEndsAt).getTime() > Date.now()
+        ? new Date(u.subscriptionEndsAt).getTime()
+        : Date.now();
+    const next = new Date(base + days * 86_400_000).toISOString();
+    const headers = await adminHeaders();
+    const res = await fetch(`/api/admin/users/${u.id}`, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({ subscriptionEndsAt: next }),
+    });
+    if (res.ok) onProfileSaved({ ...u, subscriptionEndsAt: next });
+    else {
+      const body = await res.json().catch(() => ({}));
+      window.alert(body.error || 'تعذر منح الفترة المجانية');
+    }
+  };
+
   const handleDelete = async (u: User) => {
     if (!window.confirm(`حذف حساب "${u.name}" نهائياً؟ لن يتمكن من الدخول للنظام.`)) return;
     const headers = await adminHeaders();
@@ -330,6 +362,29 @@ export const TeamSettingsView: React.FC<TeamSettingsViewProps> = ({
         </div>
       )}
 
+      <div className="grid grid-cols-1 lg:grid-cols-[210px_1fr] gap-4 items-start">
+        <nav className="bg-white rounded-2xl border border-slate-200 p-2 shadow-xs space-y-0.5 lg:sticky lg:top-20">
+          {SETTINGS_SECTIONS.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => setSection(item.key)}
+              className={`w-full text-right px-3 py-2 text-xs font-bold rounded-lg transition-colors ${
+                section === item.key
+                  ? item.key === 'danger'
+                    ? 'bg-rose-50 text-rose-700'
+                    : 'bg-indigo-50 text-indigo-700'
+                  : 'text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+
+        <div className="space-y-4 min-w-0">
+      {section === 'team' && (
+        <>
       {/* طلبات التسجيل الجديدة بانتظار الموافقة */}
       {supabaseReady && users.some((u) => u.isActive === false && !u.isOwner) && (
         <div className="bg-amber-50 rounded-2xl border border-amber-300 p-5 shadow-xs space-y-3">
@@ -635,6 +690,14 @@ export const TeamSettingsView: React.FC<TeamSettingsViewProps> = ({
                     <div className="text-[11px] text-slate-500 font-mono" dir="ltr">
                       {u.email}
                     </div>
+                    <div className="text-[11px] text-slate-500 font-mono" dir="ltr">
+                      {u.phone || '— بدون رقم —'}
+                    </div>
+                    {u.trialEndsAt && new Date(u.trialEndsAt).getTime() > Date.now() && (
+                      <span className="inline-block text-[10px] px-1.5 py-0.5 rounded bg-sky-100 text-sky-700 font-bold">
+                        تجربة مجانية حتى {new Date(u.trialEndsAt).toLocaleDateString('ar-EG')}
+                      </span>
+                    )}
                   </div>
                   <span className="text-[11px] font-bold text-indigo-700 bg-indigo-50 px-2 py-1 rounded-lg">
                     {ROLE_LABELS[u.role]}
@@ -642,7 +705,7 @@ export const TeamSettingsView: React.FC<TeamSettingsViewProps> = ({
                 </div>
 
                 <p className="text-[11px] text-slate-500">
-                  <span className="font-bold text-slate-600">يرى: </span>
+                  <span className="font-bold text-slate-600">البراند: </span>
                   {accessLabel}
                 </p>
 
@@ -655,6 +718,15 @@ export const TeamSettingsView: React.FC<TeamSettingsViewProps> = ({
                       <Edit2 className="w-3 h-3" />
                       <span>تعديل</span>
                     </button>
+                    {u.role === 'subscriber' && (
+                      <button
+                        onClick={() => handleGrantFree(u, 30)}
+                        title="تمديد الاشتراك ٣٠ يوم مجاناً"
+                        className="px-2.5 py-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors"
+                      >
+                        + ٣٠ يوم مجاناً
+                      </button>
+                    )}
                     <button
                       onClick={() => handleToggleActive(u)}
                       className="px-2.5 py-1 text-[11px] font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
@@ -678,8 +750,11 @@ export const TeamSettingsView: React.FC<TeamSettingsViewProps> = ({
         </div>
       </div>
 
+        </>
+      )}
+
       {/* إعدادات استحقاق عمولة المسوّق — للإدارة فقط */}
-      {currentUser.role === 'admin' && supabaseReady && onCommissionDueDelayChange && (
+      {section === 'general' && currentUser.role === 'admin' && supabaseReady && onCommissionDueDelayChange && (
         <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
           <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
             <BadgePercent className="w-4 h-4 text-violet-600" />
@@ -717,103 +792,124 @@ export const TeamSettingsView: React.FC<TeamSettingsViewProps> = ({
         </div>
       )}
 
-      {/* إعدادات البيانات */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
-        <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-          <Database className="w-4 h-4 text-indigo-600" />
-          <span>البيانات والنسخ الاحتياطي</span>
-        </h2>
+      {section === 'branding' && currentUser.role === 'admin' && supabaseReady && <BrandingSettingsCard />}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-          <button
-            onClick={onExportBackup}
-            className="p-4 rounded-xl border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50 transition-colors text-right space-y-1"
-          >
-            <div className="font-bold text-slate-900 flex items-center gap-2">
-              <Download className="w-4 h-4 text-indigo-600" />
-              <span>تنزيل نسخة احتياطية كاملة</span>
-            </div>
-            <p className="text-[11px] text-slate-500">ملف JSON بكل البراندات والمنتجات والأوردرات</p>
-          </button>
+      {/* النسخ الاحتياطي */}
+      {section === 'backup' && (
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
+          <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <Database className="w-4 h-4 text-indigo-600" />
+            <span>البيانات والنسخ الاحتياطي</span>
+          </h2>
 
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            className="p-4 rounded-xl border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50 transition-colors text-right space-y-1"
-          >
-            <div className="font-bold text-slate-900 flex items-center gap-2">
-              <Upload className="w-4 h-4 text-indigo-600" />
-              <span>استيراد نسخة احتياطية</span>
-            </div>
-            <p className="text-[11px] text-slate-500">استعادة البيانات من ملف نسخة سابقة</p>
-          </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="application/json"
-            className="hidden"
-            onChange={handleImportFile}
-          />
-        </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <button
+              onClick={onExportBackup}
+              className="p-4 rounded-xl border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50 transition-colors text-right space-y-1"
+            >
+              <div className="font-bold text-slate-900 flex items-center gap-2">
+                <Download className="w-4 h-4 text-indigo-600" />
+                <span>تنزيل نسخة احتياطية كاملة</span>
+              </div>
+              <p className="text-[11px] text-slate-500">ملف JSON بكل البراندات والمنتجات والأوردرات</p>
+            </button>
 
-        {importMessage && (
-          <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs font-bold flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>{importMessage}</span>
+            <button
+              onClick={() => fileInputRef.current?.click()}
+              className="p-4 rounded-xl border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50 transition-colors text-right space-y-1"
+            >
+              <div className="font-bold text-slate-900 flex items-center gap-2">
+                <Upload className="w-4 h-4 text-indigo-600" />
+                <span>استيراد نسخة احتياطية</span>
+              </div>
+              <p className="text-[11px] text-slate-500">استعادة البيانات من ملف نسخة سابقة</p>
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="application/json"
+              className="hidden"
+              onChange={handleImportFile}
+            />
           </div>
-        )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-          <button
-            onClick={() => {
-              if (window.confirm('تحميل بيانات تجريبية (براندات ومنتجات وأوردرات وهمية) لغرض التجربة؟ يمكن مسحها لاحقاً.')) {
-                onResetToDemoData();
-              }
-            }}
-            className="p-4 rounded-xl border border-amber-200 bg-amber-50/50 hover:bg-amber-50 transition-colors text-right space-y-1"
-          >
-            <div className="font-bold text-amber-800 flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4" />
-              <span>تحميل بيانات تجريبية للتجربة</span>
+          {importMessage && (
+            <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs font-bold flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>{importMessage}</span>
             </div>
-            <p className="text-[11px] text-amber-700">
-              حزمة وهمية واضحة للتدريب على النظام - ليست بيانات حقيقية
-            </p>
-          </button>
-
-          <button
-            onClick={() => {
-              if (window.confirm(`حذف كل الأوردرات (${ordersCount}) نهائياً؟ لا يمكن التراجع.`)) {
-                onClearDemoOrders();
-              }
-            }}
-            className="p-4 rounded-xl border border-rose-200 bg-rose-50/50 hover:bg-rose-50 transition-colors text-right space-y-1"
-          >
-            <div className="font-bold text-rose-800 flex items-center gap-2">
-              <Trash2 className="w-4 h-4" />
-              <span>تفريغ كل الأوردرات</span>
-            </div>
-            <p className="text-[11px] text-rose-700">يمسح كل الأوردرات ويبدأ عدّاد المبيعات من الصفر</p>
-          </button>
+          )}
         </div>
+      )}
 
-        {/* حالة الاتصال السحابي */}
-        <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
-          <div className="flex items-center gap-2 text-slate-600 font-bold">
+      {/* الربط السحابي */}
+      {section === 'cloud' && (
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
+          <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
             <Cloud className="w-4 h-4 text-indigo-600" />
             <span>قاعدة البيانات السحابية (Supabase)</span>
+          </h2>
+          <div className="flex items-center justify-between text-xs">
+            <span className="text-slate-600">فحص الاتصال بقاعدة البيانات الحالية</span>
+            <button
+              onClick={handleTestCloud}
+              className="px-3 py-1.5 text-[11px] font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors"
+            >
+              فحص الاتصال
+            </button>
           </div>
-          <button
-            onClick={handleTestCloud}
-            className="px-3 py-1.5 text-[11px] font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors"
-          >
-            فحص الاتصال
-          </button>
+          {cloudStatus && (
+            <div className="p-3 bg-slate-50 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold">
+              {cloudStatus}
+            </div>
+          )}
         </div>
-        {cloudStatus && (
-          <div className="p-3 bg-slate-50 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold">
-            {cloudStatus}
+      )}
+
+      {/* منطقة خطر */}
+      {section === 'danger' && currentUser.role === 'admin' && (
+        <div className="bg-white rounded-2xl border border-rose-200 p-5 shadow-xs space-y-3">
+          <h2 className="text-sm font-bold text-rose-800 flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4" />
+            <span>منطقة خطر</span>
+          </h2>
+          <p className="text-[11px] text-slate-500">إجراءات مش بتترجع، ومحتاجة تأكيد قبل التنفيذ.</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <button
+              onClick={() => {
+                if (window.confirm('تحميل بيانات تجريبية (براندات ومنتجات وأوردرات وهمية) لغرض التجربة؟ يمكن مسحها لاحقاً.')) {
+                  onResetToDemoData();
+                }
+              }}
+              className="p-4 rounded-xl border border-amber-200 bg-amber-50/50 hover:bg-amber-50 transition-colors text-right space-y-1"
+            >
+              <div className="font-bold text-amber-800 flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4" />
+                <span>تحميل بيانات تجريبية للتجربة</span>
+              </div>
+              <p className="text-[11px] text-amber-700">
+                حزمة وهمية واضحة للتدريب على النظام - ليست بيانات حقيقية
+              </p>
+            </button>
+
+            <button
+              onClick={() => {
+                if (window.confirm(`حذف كل الأوردرات (${ordersCount}) نهائياً؟ لا يمكن التراجع.`)) {
+                  onClearDemoOrders();
+                }
+              }}
+              className="p-4 rounded-xl border border-rose-200 bg-rose-50/50 hover:bg-rose-50 transition-colors text-right space-y-1"
+            >
+              <div className="font-bold text-rose-800 flex items-center gap-2">
+                <Trash2 className="w-4 h-4" />
+                <span>تفريغ كل الأوردرات</span>
+              </div>
+              <p className="text-[11px] text-rose-700">يمسح كل الأوردرات ويبدأ عدّاد المبيعات من الصفر</p>
+            </button>
           </div>
-        )}
+        </div>
+      )}
+        </div>
       </div>
     </div>
   );

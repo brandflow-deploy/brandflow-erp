@@ -77,7 +77,7 @@ async function sbCall(fn: () => PromiseLike<{ error: any }>): Promise<StoreResul
 
 // طبقة الحفظ: كل تعديل يُحفظ فوراً وبشكل مستقل لقاعدة البيانات.
 // في وضع التطوير المحلي (بدون Supabase) يُحفظ مساحة العمل كاملة في db.json.
-export function createDataStore(getState: () => WorkspacePayload) {
+export function createDataStore(getState: () => WorkspacePayload, isLocked?: () => boolean) {
   // يُحسم وضع التخزين عند كل عملية حفظ وليس عند إنشاء المخزن:
   // على المرآة تصل إعدادات Supabase من /api/public-config بعد أول رسم للصفحة،
   // فلو حُسم الوضع مبكراً لعلق المخزن في وضع التطوير وضاعت الحفظات.
@@ -97,6 +97,12 @@ export function createDataStore(getState: () => WorkspacePayload) {
   };
 
   const save = (op: () => Promise<StoreResult>): Promise<StoreResult> => {
+    if (isLocked && isLocked()) {
+      return Promise.resolve({
+        ok: false,
+        error: 'حسابك في وضع العرض فقط — الإضافة والتعديل بيتوقفوا لحد تجديد الاشتراك',
+      });
+    }
     if (isSupabaseConfigured()) return op();
     // الإعدادات قد تكون ما زالت تُجلب من السيرفر؛ ننتظرها قبل الحكم بالوضع المحلي
     return initSupabaseRuntime().then(() => (isSupabaseConfigured() ? op() : devSave()));

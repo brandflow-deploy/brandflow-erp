@@ -39,6 +39,26 @@ export function splitBulkOrdersText(rawText: string): string[] {
 }
 
 /**
+ * يستخرج اسم شركة الشحن من نص الرسالة (سطر «شركة الشحن: أرامكس» أو «الشحن: أرامكس»)
+ */
+export function extractShippingCompany(text: string): string | undefined {
+  if (!text) return undefined;
+  const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+  const carrierRe = /^(?:شركة الشحن|شركه الشحن|شركة التوصيل|شركه التوصيل|الناقل|الشحن عبر|الشحن مع)\s*[:：\-]\s*(.+)$/i;
+  for (const line of lines) {
+    const m = line.match(carrierRe);
+    if (m && m[1].trim()) return m[1].trim();
+  }
+  for (const line of lines) {
+    if (/^(?:الشحن|سعر الشحن)\s*[:：\-]/i.test(line) && !/\d/.test(line)) {
+      const rest = line.replace(/^(?:الشحن|سعر الشحن)\s*[:：\-]\s*/i, '').trim();
+      if (rest) return rest;
+    }
+  }
+  return undefined;
+}
+
+/**
  * Parses a single order text snippet using intelligent regex and domain heuristics
  */
 export function parseSingleOrderText(
@@ -59,6 +79,7 @@ export function parseSingleOrderText(
   let orderAmount: number | undefined = undefined;
   let status: OrderStatus = 'manufacturing'; // default as requested by user
   let notes: string = '';
+  let shippingCompany: string = '';
 
   // 1. Detect Phone Number (Egyptian phone regex: 010/011/012/015 followed by 8 digits)
   const phoneMatch = text.match(/(?:(?:\+?20|0020)?\s*)?01[0125]\s*\d{4}\s*\d{4}|\b01[0125]\d{8}\b/);
@@ -126,6 +147,12 @@ export function parseSingleOrderText(
       if (matchNum) customerShipping = parseFloat(matchNum[0]);
     }
 
+    // Shipping Company (carrier name)
+    if (!shippingCompany) {
+      const carrier = extractShippingCompany(line);
+      if (carrier) shippingCompany = carrier;
+    }
+
     // Order Amount / Total
     if (/^(?:مبلغ الاوردر|سعر المنتج|المبلغ|الاجمالي|اجمالي الاوردر|السعر|الحساب)\s*[:：\-]/i.test(line)) {
       const matchNum = line.match(/\d+(?:\.\d+)?/);
@@ -187,7 +214,12 @@ export function parseSingleOrderText(
     if (matchesCount >= Math.min(2, Math.max(1, keywords.length)) || normalizedFull.includes(normProdName)) {
       // Find quantity if specified near the product
       let qty = 1;
-      const qtyMatch = text.match(new RegExp(`(?:عدد|الكميه|كميه|قطع|قطعتين|\\()?\\s*([1-9]\\d?)\\s*(?:قطع|قطعه|pieces)?`, 'i'));
+      // الكمية تُقرأ من كلمة صريحة فقط، حتى لا تُقرأ أرقام الموبايل أو العنوان ككمية
+      const qtyMatch =
+        text.match(/(?:العدد|عدد|الكمية|الكميه|كمية|كميه)\s*[:：]?\s*([1-9]\d?)/i) ||
+        text.match(/(?:^|\s)[xX×]\s*([1-9]\d?)(?:\s|$)/) ||
+        text.match(/([1-9]\d?)\s*(?:قطعة|قطعه|قطع)\b/) ||
+        (/قطعتين/.test(text) ? ['', '2'] : null);
       if (qtyMatch && qtyMatch[1]) {
         const parsedQty = parseInt(qtyMatch[1]);
         if (parsedQty <= 20) qty = parsedQty;
@@ -268,6 +300,7 @@ export function parseSingleOrderText(
     actualShippingCost: (customerShipping > 10 ? customerShipping - 10 : 50),
     status,
     notes,
+    shippingCompany: shippingCompany || undefined,
     confidence: Math.min(1, confidence),
     rawInput: text,
   };

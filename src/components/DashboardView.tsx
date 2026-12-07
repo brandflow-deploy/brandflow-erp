@@ -68,6 +68,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const metrics = useMemo(() => computeDashboardMetrics(filteredOrders), [filteredOrders]);
 
+  // Split revenue into product subtotal + collected shipping, for the dashboard sub-line
+  const { productsTotal, collectedShipping } = useMemo(() => {
+    let products = 0;
+    let shipping = 0;
+    filteredOrders.forEach((o) => {
+      const itemsTotal = (o.items || []).reduce((sum, it) => sum + (it.totalSellingPrice || 0), 0);
+      products += itemsTotal;
+      shipping += (o.totalAmount || 0) - itemsTotal;
+    });
+    return { productsTotal: products, collectedShipping: shipping };
+  }, [filteredOrders]);
+
   // Strict RBAC: Only Admin sees profit, raw material cost, and manufacturing cost
   const canViewFinancials = currentUser.role === 'admin';
   const isAdmin = currentUser.role === 'admin';
@@ -174,9 +186,25 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       )}
 
-      {/* Primary KPI Metrics Grid */}
-      {canViewFinancials ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* Band 1: financial numbers */}
+      <div className="space-y-2.5">
+        <div className="flex items-center justify-between px-1">
+          <span className="text-[11px] font-bold text-slate-500 tracking-wide">
+            {canViewFinancials ? 'الأرقام المالية' : 'أرقام الأوردرات'}
+          </span>
+          <span className="text-[11px] text-slate-400">
+            {timeFilter === 'today'
+              ? 'اليوم'
+              : timeFilter === 'week'
+              ? 'آخر 7 أيام'
+              : timeFilter === 'month'
+              ? 'الشهر الحالي'
+              : 'كل الفترات'}
+          </span>
+        </div>
+
+        {canViewFinancials ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
           <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
             <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
               <span>إجمالي المبيعات والإيرادات</span>
@@ -186,7 +214,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {formatCurrency(metrics.totalRevenue, currency)}
             </div>
             <div className="mt-2 text-[11px] text-slate-500">
-              شامل مبالغ المنتجات والشحن المحصل
+              منتجات {formatCurrency(productsTotal, currency)} · شحن محصّل{' '}
+              {formatCurrency(collectedShipping, currency)}
             </div>
           </div>
 
@@ -228,6 +257,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </div>
             <div className="mt-2 text-[11px] text-slate-500">
               الخياطة، القص، التعبئة، والإنتاج الثابت
+            </div>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+            <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
+              <span>تكاليف الشحن الفعلية</span>
+              <Truck className="w-4 h-4 text-indigo-600" />
+            </div>
+            <div className="mt-2 text-2xl font-bold font-mono tabular-nums text-slate-900 tracking-tight">
+              {formatCurrency(metrics.totalShippingCost, currency)}
+            </div>
+            <div className="mt-2 text-[11px] text-slate-500">
+              اللي اتدفع فعلاً لشركة الشحن (غير اللي اتحصّل من العميل)
             </div>
           </div>
         </div>
@@ -273,17 +315,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </div>
           </div>
         </div>
-      )}
+        )}
+      </div>
 
-      {/* Orders Status Pipeline & Workflow Counters */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-            <span>مراحل الأوردرات والتجهيز</span>
-            <span className="text-xs text-slate-400 font-normal">
-              (انقر على أي مرحلة لعرض الأوردرات المرتبطة)
-            </span>
-          </h2>
+      {/* Band 2: order stages */}
+      <div className="space-y-2.5">
+        <div className="flex items-center justify-between px-1">
+          <span className="text-[11px] font-bold text-slate-500 tracking-wide">
+            مراحل الأوردرات والتجهيز
+          </span>
+          <span className="text-[11px] text-slate-400">
+            انقر على أي مرحلة لعرض الأوردرات المرتبطة
+          </span>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">

@@ -1,15 +1,6 @@
 import React from 'react';
-import {
-  Layers,
-  Package,
-  Tag,
-  FolderKanban,
-  History,
-  Zap,
-  Settings,
-  LogOut,
-  Link2,
-} from 'lucide-react';
+import { BrandLogo, BrandName, BrandSubtitle } from '../lib/branding';
+import { Layers, Package, Tag, FolderKanban, History, Zap, Settings, LogOut, Link2, CreditCard } from 'lucide-react';
 import { AppTab, User, CurrencyConfig } from '../types';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -74,6 +65,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     currentUser.role === 'moderator' ||
     currentUser.role === 'affiliate' ||
     currentUser.role === 'subscriber';
+  const canSeeProfits = currentUser.role === 'admin' || currentUser.role === 'subscriber';
   const canSeeAudit = currentUser.role === 'admin';
   const canSeeSettings = currentUser.role === 'admin';
 
@@ -83,14 +75,18 @@ export const Navbar: React.FC<NavbarProps> = ({
         <div className="flex items-center justify-between h-16 gap-2 sm:gap-4">
           {/* Zone 1: Brand Wordmark */}
           <div className="flex items-center gap-3 shrink-0">
-            <div className="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center font-bold text-base text-white">
-              BF
-            </div>
+            <BrandLogo />
             <div>
               <div className="text-base font-bold tracking-tight text-white flex items-center gap-2">
-                <span>براند فلو</span>
-                <span className="text-[11px] font-mono text-indigo-300 font-semibold">
-                  BrandFlow ERP
+                <BrandName />
+                <span className="hidden sm:inline text-[11px] font-mono text-indigo-300 font-semibold">
+                  <BrandSubtitle />
+                </span>
+                <span
+                  className="text-[10px] font-mono text-slate-400 border border-slate-700 rounded px-1 py-px"
+                  title="نسخة النظام المنشورة"
+                >
+                  v{__APP_VERSION__}
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 hidden sm:block">
@@ -173,6 +169,19 @@ export const Navbar: React.FC<NavbarProps> = ({
               </button>
             )}
 
+            {canSeeProfits && (
+              <button
+                onClick={() => setActiveTab('profits')}
+                className={`px-3 py-2 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 ${
+                  activeTab === 'profits'
+                    ? 'bg-slate-800 text-indigo-400'
+                    : 'text-slate-300 hover:text-white hover:bg-slate-800/50'
+                }`}
+              >
+                <span>الأرباح</span>
+              </button>
+            )}
+
             {canSeeAudit && (
               <button
                 onClick={() => setActiveTab('audit')}
@@ -184,6 +193,20 @@ export const Navbar: React.FC<NavbarProps> = ({
               >
                 <History className="w-4 h-4" />
                 <span>السجل</span>
+              </button>
+            )}
+
+            {currentUser.role === 'admin' && (
+              <button
+                onClick={() => setActiveTab('subscriptions')}
+                className={`px-3 py-2 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 ${
+                  activeTab === 'subscriptions'
+                    ? 'bg-slate-800 text-indigo-400'
+                    : 'text-slate-300 hover:text-white hover:bg-slate-800/50'
+                }`}
+              >
+                <CreditCard className="w-4 h-4" />
+                <span>الاشتراكات</span>
               </button>
             )}
 
@@ -204,7 +227,9 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Zone 3: Quick Action, PWA Install, Currency, Logged-In User & Logout */}
           <div className="flex items-center gap-2">
-            <PWAInstallButton variant="navbar" />
+            <div className="hidden sm:block">
+              <PWAInstallButton variant="navbar" />
+            </div>
 
             <button
               onClick={onOpenQuickAction}
@@ -263,7 +288,8 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
 
         {/* Mobile Navigation */}
-        <div className="md:hidden flex items-center justify-around py-2 border-t border-slate-800 text-xs overflow-x-auto gap-1">
+        {/* Mobile Navigation: بيلفّ على أكتر من سطر عشان كل التابات تبان من غير سحب */}
+        <div className="md:hidden flex flex-wrap items-center justify-center py-2 px-1 border-t border-slate-800 text-[11px] leading-none gap-1">
           {canSeeDashboard && (
             <button
               onClick={() => setActiveTab('dashboard')}
@@ -312,6 +338,16 @@ export const Navbar: React.FC<NavbarProps> = ({
               }`}
             >
               الربط
+            </button>
+          )}
+          {canSeeProfits && (
+            <button
+              onClick={() => setActiveTab('profits')}
+              className={`px-2 py-1.5 rounded whitespace-nowrap ${
+                activeTab === 'profits' ? 'text-indigo-400 font-bold' : 'text-slate-400'
+              }`}
+            >
+              الأرباح
             </button>
           )}
           {canSeeAudit && (

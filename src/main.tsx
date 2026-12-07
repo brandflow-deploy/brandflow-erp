@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
+import { BrandingProvider } from './lib/branding';
 import { API_BASE } from './lib/api';
 import './index.css';
 
@@ -18,4 +19,8 @@ if (API_BASE) {
 
 registerSW({ immediate: true });
 
-createRoot(document.getElementById('root')!).render(<App />);
+createRoot(document.getElementById('root')!).render(
+  <BrandingProvider>
+    <App />
+  </BrandingProvider>
+);

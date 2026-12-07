@@ -84,7 +84,18 @@ export function computeDashboardMetrics(orders: Order[]): DashboardMetrics {
   const totalManufacturingCost = activeOrders.reduce((sum, o) => sum + (o.totalManufacturingCost || 0), 0);
   const totalShippingCost = activeOrders.reduce((sum, o) => sum + (o.actualShippingCost || 0), 0);
   const totalCosts = activeOrders.reduce((sum, o) => sum + (o.totalCost || 0), 0);
-  const totalNetProfit = activeOrders.reduce((sum, o) => sum + (o.netProfit || 0), 0);
+  // الصافي بيتحسب من مكونات الأوردر نفسها (نفس معادلة شاشة الأرباح) بدل ما نثق في
+  // العمود المحفوظ net_profit، عشان أي قيمة قديمة في العمود ما تطلعش رقم مختلف عن الأرباح
+  const totalNetProfit = activeOrders.reduce(
+    (sum, o) =>
+      sum +
+      ((o.totalAmount || 0) -
+        (o.totalRawCost || 0) -
+        (o.totalManufacturingCost || 0) -
+        (o.actualShippingCost || 0) -
+        (o.extraExpenses || 0)),
+    0
+  );
   const overallProfitMargin = totalRevenue > 0 ? Number(((totalNetProfit / totalRevenue) * 100).toFixed(1)) : 0;
 
   const manufacturingCount = orders.filter((o) => o.status === 'manufacturing').length;
@@ -108,7 +119,13 @@ export function computeDashboardMetrics(orders: Order[]): DashboardMetrics {
     existing.ordersCount += 1;
     if (ord.status !== 'cancelled' && ord.status !== 'returned') {
       existing.revenue += ord.totalAmount;
-      existing.netProfit += ord.netProfit;
+      // نفس معادلة الصافي المستخدمة فوق (مش العمود المحفوظ)
+      existing.netProfit +=
+        (ord.totalAmount || 0) -
+        (ord.totalRawCost || 0) -
+        (ord.totalManufacturingCost || 0) -
+        (ord.actualShippingCost || 0) -
+        (ord.extraExpenses || 0);
     }
 
     brandMap.set(ord.brandId, existing);
