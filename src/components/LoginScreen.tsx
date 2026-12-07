@@ -16,9 +16,10 @@ interface LoginScreenProps {
   devAuthEnabled: boolean;
   onDevLogin: (rememberMe: boolean) => void;
   onOpenSignup?: () => void;
+  onOpenPlans?: () => void;
 }
 
-export const LoginScreen: React.FC<LoginScreenProps> = ({ devAuthEnabled, onDevLogin, onOpenSignup }) => {
+export const LoginScreen: React.FC<LoginScreenProps> = ({ devAuthEnabled, onDevLogin, onOpenSignup, onOpenPlans }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -118,6 +119,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ devAuthEnabled, onDevL
                 </span>
               ))}
             </div>
+            {onOpenPlans && (
+              <button
+                type="button"
+                onClick={onOpenPlans}
+                className="mt-2 w-full text-center px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold"
+              >
+                شوف الباقات كاملة واختار
+              </button>
+            )}
           </div>
         )}
 

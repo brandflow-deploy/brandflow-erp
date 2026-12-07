@@ -282,7 +282,7 @@ app.post('/api/signup', async (req, res) => {
       email: cleanEmail,
       password: pw,
       email_confirm: true,
-      user_metadata: { name: cleanName },
+      user_metadata: { name: cleanName, planId: String(req.body?.planId || '') },
     });
     if (createErr) {
       const msg = createErr.message || '';

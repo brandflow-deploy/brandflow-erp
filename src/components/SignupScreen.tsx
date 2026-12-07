@@ -28,9 +28,12 @@ import {
 
 interface SignupScreenProps {
   onBackToLogin: () => void;
+  /** الباقة اللي اختارها من صفحة الباقات (فاضية لو دخل من غير باقة) */
+  initialPlanId?: string;
+  onOpenPlans?: () => void;
 }
 
-export const SignupScreen: React.FC<SignupScreenProps> = ({ onBackToLogin }) => {
+export const SignupScreen: React.FC<SignupScreenProps> = ({ onBackToLogin, initialPlanId, onOpenPlans }) => {
   const [name, setName] = useState('');
   const [brandName, setBrandName] = useState('');
   const [email, setEmail] = useState('');
@@ -54,6 +57,11 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({ onBackToLogin }) => 
 
   const shownPlans = useMemo(() => publicPlans(plans, subSettings), [plans, subSettings]);
 
+  const selectedPlan = useMemo(
+    () => shownPlans.find((plan) => plan.id === initialPlanId) || null,
+    [shownPlans, initialPlanId]
+  );
+
   const supabaseReady = isSupabaseConfigured();
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -69,11 +77,19 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({ onBackToLogin }) => 
       return;
     }
     if (!cleanEmail) {
-      setError('يرجى إدخال البريد الإلكتروني');
+      setError('لازم تكتب البريد الإلكتروني — عليه هيوصلك تنبيه تجديد الاشتراك');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError('صيغة البريد الإلكتروني مش صحيحة، اكتبه زي name@example.com');
+      return;
+    }
+    if (!phone.trim()) {
+      setError('لازم تكتب رقم الموبايل — عليه هيوصلك تنبيه تجديد الاشتراك');
       return;
     }
     if (!/^01[0-9]{9}$/.test(phone.trim())) {
-      setError('يرجى إدخال رقم موبايل صحيح (11 رقم يبدأ بـ01)');
+      setError('رقم الموبايل لازم يكون 11 رقم ويبدأ بـ01');
       return;
     }
     if (password.length < 8) {
@@ -97,6 +113,7 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({ onBackToLogin }) => 
           brandName: cleanBrand,
           phone: phone.trim(),
           accountType,
+          planId: selectedPlan?.id || '',
         }),
       });
       const body = await res.json().catch(() => ({}));
@@ -166,6 +183,29 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({ onBackToLogin }) => 
             </div>
           ) : (
             <>
+              {selectedPlan && (
+                <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-3 flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-[11px] font-bold text-indigo-900">الباقة المختارة: {selectedPlan.name}</p>
+                    <p className="text-[11px] text-indigo-800 mt-0.5 font-mono">
+                      {selectedPlan.priceEgp.toLocaleString('ar-EG')} ج.م / {PLAN_PERIOD_LABEL[selectedPlan.period]}
+                    </p>
+                    {subSettings.trialDays > 0 && (
+                      <p className="text-[10px] text-emerald-700 font-bold mt-1">أول {subSettings.trialDays} أيام مجاناً</p>
+                    )}
+                  </div>
+                  {onOpenPlans && (
+                    <button
+                      type="button"
+                      onClick={onOpenPlans}
+                      className="text-[11px] font-bold text-indigo-700 hover:text-indigo-900 whitespace-nowrap"
+                    >
+                      تغيير الباقة
+                    </button>
+                  )}
+                </div>
+              )}
+
               {!supabaseReady && (
                 <div className="p-3 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl text-xs font-bold flex items-start gap-2">
                   <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
@@ -272,7 +312,7 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({ onBackToLogin }) => 
                   </div>
 
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1.5">البريد الإلكتروني</label>
+                    <label className="font-bold text-slate-700 block mb-1.5">البريد الإلكتروني <span className="text-rose-600">*</span></label>
                     <div className="relative">
                       <Mail className="w-4 h-4 text-slate-400 absolute right-3 top-3" />
                       <input
@@ -289,7 +329,7 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({ onBackToLogin }) => 
                   </div>
 
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1.5">رقم الموبايل</label>
+                    <label className="font-bold text-slate-700 block mb-1.5">رقم الموبايل <span className="text-rose-600">*</span></label>
                     <div className="relative">
                       <Phone className="w-4 h-4 text-slate-400 absolute right-3 top-3" />
                       <input

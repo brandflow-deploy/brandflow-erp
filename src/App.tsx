@@ -34,6 +34,7 @@ import { PrintManifestModal } from './components/PrintManifestModal';
 import { LoginScreen } from './components/LoginScreen';
 import { ResetPasswordScreen } from './components/ResetPasswordScreen';
 import { SignupScreen } from './components/SignupScreen';
+import { PlansScreen } from './components/PlansScreen';
 import { TeamSettingsView } from './components/TeamSettingsView';
 import { SubscriptionsView } from './components/SubscriptionsView';
 import { ReadOnlyBanner, SubscriptionExpiredModal } from './components/SubscriptionGate';
@@ -165,6 +166,8 @@ export default function App() {
   const [orderToEdit, setOrderToEdit] = useState<Order | null>(null);
   const [isQuickActionOpen, setIsQuickActionOpen] = useState(false);
   const [showSignup, setShowSignup] = useState(false);
+  const [showPlans, setShowPlans] = useState(false);
+  const [selectedPlanId, setSelectedPlanId] = useState('');
   const [isAccountOpen, setIsAccountOpen] = useState(false);
   const [isBrandsModalOpen, setIsBrandsModalOpen] = useState(false);
   const [isCatalogModalOpen, setIsCatalogModalOpen] = useState(false);
@@ -981,12 +984,29 @@ export default function App() {
           </div>
         )}
         {showSignup ? (
-          <SignupScreen onBackToLogin={() => setShowSignup(false)} />
+          <SignupScreen
+            initialPlanId={selectedPlanId}
+            onOpenPlans={() => {
+              setShowSignup(false);
+              setShowPlans(true);
+            }}
+            onBackToLogin={() => setShowSignup(false)}
+          />
+        ) : showPlans ? (
+          <PlansScreen
+            onBackToLogin={() => setShowPlans(false)}
+            onSelectPlan={(planId) => {
+              setSelectedPlanId(planId);
+              setShowPlans(false);
+              setShowSignup(true);
+            }}
+          />
         ) : (
           <LoginScreen
             devAuthEnabled={devAuthEnabled}
             onDevLogin={handleDevLogin}
             onOpenSignup={() => setShowSignup(true)}
+            onOpenPlans={() => setShowPlans(true)}
           />
         )}
         <OfflineIndicator />
