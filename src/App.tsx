@@ -46,6 +46,8 @@ import {
   loadSubscriptionConfig,
   saveSubscriptionConfig,
 } from './lib/subscriptions';
+import { FeatureLockedModal } from './components/FeatureLockedModal';
+import { FeatureKey, resolveFeatureKeys, setActiveFeatureKeys, canUse, FEATURE_LOCKED_EVENT } from './lib/features';
 import { MyAccountModal } from './components/MyAccountModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { normalizeArabic } from './utils/parser';
@@ -281,6 +283,24 @@ export default function App() {
   };
 
   const effectiveUser: User | null = devSession ? DEV_ADMIN_USER : currentUser;
+
+  // ===== مميزات الباقة (المصدر الحقيقي للحجب هو السيرفر، ودي نسخة الواجهة) =====
+  const featureAccess = useMemo(
+    () => resolveFeatureKeys(effectiveUser as any, users as any, subPlans as any),
+    [effectiveUser, users, subPlans]
+  );
+  useEffect(() => {
+    setActiveFeatureKeys(featureAccess.keys);
+  }, [featureAccess]);
+  const [lockedFeature, setLockedFeature] = useState<FeatureKey | null>(null);
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const key = (event as CustomEvent).detail?.key as FeatureKey | undefined;
+      if (key) setLockedFeature(key);
+    };
+    window.addEventListener(FEATURE_LOCKED_EVENT, handler);
+    return () => window.removeEventListener(FEATURE_LOCKED_EVENT, handler);
+  }, []);
 
   // حالة الوصول: المدير العام وفريق العمل والمسوّق لا يتوقف حسابهم على اشتراك
   const accessInfo = useMemo(() => (effectiveUser ? getAccess(effectiveUser) : null), [effectiveUser]);
@@ -1432,13 +1452,13 @@ export default function App() {
         )}
 
         {/* AUDIT LOG TAB (Admin only) */}
-        {activeTab === 'profits' && (isAdmin || isSubscriber) && <ProfitView brands={brands} isAdmin={isAdmin} />}
+        {activeTab === 'profits' && (isAdmin || isSubscriber) && canUse('profit_reports') && <ProfitView brands={brands} isAdmin={isAdmin} />}
 
         {activeTab === 'integrations' && (isAdmin || isModerator || isAffiliate || isSubscriber) && (
           <IntegrationsView currentUser={effectiveUser} />
         )}
 
-        {activeTab === 'audit' && isAdmin && (
+        {activeTab === 'audit' && isAdmin && canUse('audit_log') && (
           <div className="space-y-4">
             <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex items-center justify-between">
               <div>
@@ -1484,6 +1504,14 @@ export default function App() {
         {/* TEAM & SETTINGS TAB (Admin only) */}
         {activeTab === 'settings' && isAdmin && (
           <TeamSettingsView
+            plans={subPlans}
+            onPlanChange={(userId, planId) => {
+              const target = users.find((u) => u.id === userId);
+              if (!target) return;
+              const updated: User = { ...target, subscriptionPlanId: planId };
+              setUsers((prev) => prev.map((u) => (u.id === userId ? updated : u)));
+              store.upsertUser(updated).then((r) => reportSave(r, 'باقة المستخدم'));
+            }}
             users={users}
             brands={brands}
             currentUser={effectiveUser}
@@ -1517,6 +1545,13 @@ export default function App() {
         onClose={() => setIsAccountOpen(false)}
         currentUser={effectiveUser}
         onUpdateUser={(u) => setCurrentUser(u)}
+      />
+
+      <FeatureLockedModal
+        feature={lockedFeature}
+        plans={subPlans}
+        supportWhatsapp={subSettings.supportWhatsapp}
+        onClose={() => setLockedFeature(null)}
       />
 
       <SmartOrderModal

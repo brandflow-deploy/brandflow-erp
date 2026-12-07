@@ -20,6 +20,7 @@ import {
   normalizePlan,
   publicPlans,
 } from '../lib/subscriptions';
+import { FEATURES, LIMIT_FIELDS, FeatureKey } from '../lib/features';
 
 interface SubscriptionsViewProps {
   plans: SubscriptionPlan[];
@@ -51,6 +52,20 @@ export const SubscriptionsView: React.FC<SubscriptionsViewProps> = ({ plans: pla
 
   const updatePlan = (id: string, patch: Partial<SubscriptionPlan>) =>
     setPlans((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+
+  const toggleFeature = (id: string, key: FeatureKey) =>
+    setPlans((prev) =>
+      prev.map((plan) =>
+        plan.id === id
+          ? {
+              ...plan,
+              featureKeys: plan.featureKeys.includes(key)
+                ? plan.featureKeys.filter((k) => k !== key)
+                : [...plan.featureKeys, key],
+            }
+          : plan
+      )
+    );
 
   const handleSave = async () => {
     setSaving(true);
@@ -215,14 +230,81 @@ export const SubscriptionsView: React.FC<SubscriptionsViewProps> = ({ plans: pla
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-bold text-slate-600 block mb-1">المميزات (كل ميزة في سطر):</label>
+                  <label className="text-[11px] font-bold text-slate-600 block mb-1">المميزات المكتوبة على كارت الباقة (كل ميزة في سطر):</label>
                   <textarea
-                    rows={3}
+                    rows={4}
                     value={plan.features.join('\n')}
                     onChange={(e) => updatePlan(plan.id, { features: e.target.value.split('\n') })}
                     placeholder={'أوردرات غير محدودة\nتقارير أرباح\nدعم على واتساب'}
                     className="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-lg text-slate-900 text-xs leading-relaxed"
                   />
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <p className="text-[11px] font-bold text-slate-700">المميزات المفتوحة في الباقة</p>
+                    <span className="text-[10px] font-bold text-slate-500">
+                      {plan.featureKeys.length} من {FEATURES.length} مفتوحة
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-slate-500 leading-relaxed">
+                    اللي عليه علامة ✓ بيتفتح لصاحب الباقة، والباقي بيظهر له مقفول برسالة إنه يرقّي.
+                    الأوردرات والمنتجات والبراند الأساسي والدخول مفتوحين في كل الباقات دايماً.
+                  </p>
+                  <div className="grid gap-1.5 sm:grid-cols-2">
+                    {FEATURES.map((feature) => {
+                      const on = plan.featureKeys.includes(feature.key);
+                      return (
+                        <label
+                          key={feature.key}
+                          className={`flex items-start gap-2 rounded-lg border p-2 cursor-pointer transition-colors ${
+                            on ? 'bg-white border-emerald-300' : 'bg-white border-slate-200'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={on}
+                            onChange={() => toggleFeature(plan.id, feature.key)}
+                            className="mt-0.5 w-3.5 h-3.5 accent-emerald-600"
+                          />
+                          <span className="min-w-0">
+                            <span className="block text-[11px] font-bold text-slate-800">
+                              {feature.label}
+                              {feature.enforced === 'ui' && (
+                                <span className="text-[9px] font-bold text-amber-600"> (واجهة)</span>
+                              )}
+                            </span>
+                            <span className="block text-[10px] text-slate-500 leading-snug">{feature.description}</span>
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid gap-2 sm:grid-cols-4">
+                  {LIMIT_FIELDS.map((field) => (
+                    <div key={field.key}>
+                      <label className="text-[11px] font-bold text-slate-600 block mb-1">{field.label}:</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={plan.limits[field.key] ?? ''}
+                        placeholder="غير محدود"
+                        onChange={(e) =>
+                          updatePlan(plan.id, {
+                            limits: {
+                              ...plan.limits,
+                              [field.key]:
+                                e.target.value === '' ? null : Math.max(1, Number(e.target.value) || 1),
+                            },
+                          })
+                        }
+                        className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg font-mono text-slate-900"
+                      />
+                      <p className="text-[9px] text-slate-400 mt-0.5">{field.hint}</p>
+                    </div>
+                  ))}
                 </div>
 
                 <div className="flex items-center justify-between">

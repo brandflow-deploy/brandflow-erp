@@ -142,6 +142,7 @@ export interface User {
   phone?: string;               // رقم الموبايل المسجّل (للتنبيهات وللإدارة)
   trialEndsAt?: string | null;  // نهاية التجربة المجانية للعميل المشترك
   subscriptionEndsAt?: string | null; // تاريخ انتهاء الاشتراك المدفوع للعميل المشترك
+  subscriptionPlanId?: string | null;  // الباقة المربوطة بالمستخدم (مفاتيح المميزات + الحدود)
 }
 
 export interface AuditLog {

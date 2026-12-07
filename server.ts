@@ -317,6 +317,7 @@ app.post('/api/signup', async (req, res) => {
       is_active: false,
       is_owner: false,
       brands_access: [brandId],
+      subscription_plan_id: String(req.body?.planId || '').trim() || null,
     });
     if (userErr) {
       await supabaseService.from('brands').delete().eq('id', brandId);
@@ -333,6 +334,20 @@ app.post('/api/signup', async (req, res) => {
 // API: Parse Orders via Gemini AI or structured fallback (محمي بتسجيل الدخول)
 app.post('/api/parse-orders', requireAuth, async (req, res) => {
   try {
+    // حجب الاستيراد الذكي على السيرفر حسب باقة المستخدم (مش في الشاشة بس)
+    const callerId = (req as any).auth?.id;
+    if (callerId && !(req as any).auth?.isDev && supabaseService) {
+      const { data: allowed, error: featureErr } = await supabaseService.rpc('feature_enabled_for', {
+        p_user: callerId,
+        p_key: 'smart_import',
+      });
+      if (!featureErr && allowed === false) {
+        return res.status(403).json({
+          error: 'الاستيراد الذكي مش في باقتك — ترقّي الباقة عشان تستخدمه.',
+          feature: 'smart_import',
+        });
+      }
+    }
     const { rawText, availableBrands = [], catalogProducts = [] } = req.body;
 
     if (!rawText || typeof rawText !== 'string') {

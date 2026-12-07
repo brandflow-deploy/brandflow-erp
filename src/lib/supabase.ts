@@ -304,6 +304,7 @@ export function mapUserRow(u: any): User {
     phone: u.phone || undefined,
     trialEndsAt: u.trial_ends_at || null,
     subscriptionEndsAt: u.subscription_ends_at || null,
+    subscriptionPlanId: u.subscription_plan_id || null,
   };
 }
 
@@ -321,6 +322,7 @@ export function userToRow(u: User) {
     phone: u.phone || null,
     trial_ends_at: u.trialEndsAt ?? null,
     subscription_ends_at: u.subscriptionEndsAt ?? null,
+    subscription_plan_id: u.subscriptionPlanId ?? null,
   };
 }
 

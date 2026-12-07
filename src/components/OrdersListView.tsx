@@ -12,7 +12,12 @@ import {
   Square,
 } from 'lucide-react';
 import { Order, Brand, OrderStatus, User, CurrencyConfig, Product } from '../types';
-import { exportOrdersToCSV, exportOrdersToExcel } from '../utils/excel';
+import { exportOrdersToCSV as exportOrdersToCSVRaw, exportOrdersToExcel as exportOrdersToExcelRaw } from '../utils/excel';
+import { canUse, requestUpgrade } from '../lib/features';
+
+// التصدير مقفول إلا لو الميزة في الباقة
+const exportOrdersToCSV = (...args: any[]) => (canUse('exports') ? (exportOrdersToCSVRaw as any)(...args) : requestUpgrade('exports'));
+const exportOrdersToExcel = (...args: any[]) => (canUse('exports') ? (exportOrdersToExcelRaw as any)(...args) : requestUpgrade('exports'));
 import { formatCurrency } from '../utils/calculations';
 
 interface OrdersListViewProps {
@@ -172,7 +177,8 @@ export const OrdersListView: React.FC<OrdersListViewProps> = ({
   const handlePrintSelected = () => {
     const toPrint = roleScopedOrders.filter((o) => selectedOrderIds.includes(o.id));
     if (toPrint.length > 0) {
-      onPrintOrders(toPrint);
+      if (canUse('print_labels')) onPrintOrders(toPrint);
+      else requestUpgrade('print_labels');
     }
   };
 
@@ -248,7 +254,7 @@ export const OrdersListView: React.FC<OrdersListViewProps> = ({
           {canCreateOrders && (
             <>
               <button
-                onClick={onOpenSmartModal}
+                onClick={() => (canUse('smart_import') ? onOpenSmartModal() : requestUpgrade('smart_import'))}
                 className="px-3.5 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors flex items-center gap-1.5 shadow-xs"
               >
                 <Sparkles className="w-3.5 h-3.5" />
@@ -657,7 +663,7 @@ export const OrdersListView: React.FC<OrdersListViewProps> = ({
                           </button>
 
                           <button
-                            onClick={() => onPrintOrders([order])}
+                            onClick={() => (canUse('print_labels') ? onPrintOrders([order]) : requestUpgrade('print_labels'))}
                             className="px-2 py-1 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors flex items-center gap-1"
                             title="طباعة بوليصة الشحن"
                           >

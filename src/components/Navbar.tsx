@@ -1,6 +1,7 @@
 import React from 'react';
 import { BrandLogo, BrandName, BrandSubtitle } from '../lib/branding';
-import { Layers, Package, Tag, FolderKanban, History, Zap, Settings, LogOut, Link2, CreditCard } from 'lucide-react';
+import { Layers, Package, Tag, FolderKanban, History, Zap, Settings, LogOut, Link2, CreditCard, Lock } from 'lucide-react';
+import { canUse, requestUpgrade } from '../lib/features';
 import { AppTab, User, CurrencyConfig } from '../types';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -26,7 +27,15 @@ export const Navbar: React.FC<NavbarProps> = ({
   currentCurrency,
   onSelectCurrency,
   onOpenAccount,
-}) => {
+}
+) => {
+  const applyCurrency = (c: CurrencyConfig) => {
+    if (!canUse('multi_currency')) {
+      requestUpgrade('multi_currency');
+      return;
+    }
+    onSelectCurrency(c);
+  };
   const getRoleLabel = (role: User['role']) => {
     switch (role) {
       case 'admin':
@@ -171,28 +180,36 @@ export const Navbar: React.FC<NavbarProps> = ({
 
             {canSeeProfits && (
               <button
-                onClick={() => setActiveTab('profits')}
+                onClick={() => (canUse('profit_reports') ? setActiveTab('profits') : requestUpgrade('profit_reports'))}
                 className={`px-3 py-2 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 ${
                   activeTab === 'profits'
                     ? 'bg-slate-800 text-indigo-400'
-                    : 'text-slate-300 hover:text-white hover:bg-slate-800/50'
+                    : canUse('profit_reports')
+                      ? 'text-slate-300 hover:text-white hover:bg-slate-800/50'
+                      : 'text-slate-500'
                 }`}
+                title={canUse('profit_reports') ? 'تقارير الأرباح' : 'مش في باقتك'}
               >
                 <span>الأرباح</span>
+                {!canUse('profit_reports') && <Lock className="w-3 h-3 text-amber-400" />}
               </button>
             )}
 
             {canSeeAudit && (
               <button
-                onClick={() => setActiveTab('audit')}
+                onClick={() => (canUse('audit_log') ? setActiveTab('audit') : requestUpgrade('audit_log'))}
                 className={`px-3 py-2 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 ${
                   activeTab === 'audit'
                     ? 'bg-slate-800 text-indigo-400'
-                    : 'text-slate-300 hover:text-white hover:bg-slate-800/50'
+                    : canUse('audit_log')
+                      ? 'text-slate-300 hover:text-white hover:bg-slate-800/50'
+                      : 'text-slate-500'
                 }`}
+                title={canUse('audit_log') ? 'سجل الحركات' : 'مش في باقتك'}
               >
                 <History className="w-4 h-4" />
                 <span>السجل</span>
+                {!canUse('audit_log') && <Lock className="w-3 h-3 text-amber-400" />}
               </button>
             )}
 
@@ -246,7 +263,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 value={currentCurrency.code}
                 onChange={(e) => {
                   const sel = currencies.find((c) => c.code === e.target.value);
-                  if (sel) onSelectCurrency(sel);
+                  if (sel) applyCurrency(sel);
                 }}
                 className="bg-slate-800 border border-slate-700 text-slate-200 text-xs font-mono rounded-lg px-2 py-2 cursor-pointer focus:outline-none focus:ring-1 focus:ring-indigo-500"
               >

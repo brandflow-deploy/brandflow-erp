@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { Brand, User, UserRole } from '../types';
 import { getAccessToken, isSupabaseConfigured, testSupabaseConnection } from '../lib/supabase';
+import { SubscriptionPlan } from '../lib/subscriptions';
 
 interface TeamSettingsViewProps {
   users: User[];
@@ -33,6 +34,8 @@ interface TeamSettingsViewProps {
   onImportBackup: (file: File) => Promise<{ ok: boolean; message: string }>;
   commissionDueDelayDays?: number;
   onCommissionDueDelayChange?: (days: number) => void;
+  plans?: SubscriptionPlan[];
+  onPlanChange?: (userId: string, planId: string | null) => void;
 }
 
 const ROLE_LABELS: Record<UserRole, string> = {
@@ -84,6 +87,8 @@ export const TeamSettingsView: React.FC<TeamSettingsViewProps> = ({
   onImportBackup,
   commissionDueDelayDays = 0,
   onCommissionDueDelayChange,
+  plans = [],
+  onPlanChange,
 }) => {
   const supabaseReady = isSupabaseConfigured();
 
@@ -708,6 +713,24 @@ export const TeamSettingsView: React.FC<TeamSettingsViewProps> = ({
                   <span className="font-bold text-slate-600">البراند: </span>
                   {accessLabel}
                 </p>
+
+                {!u.isOwner && onPlanChange && (
+                  <div className="flex items-center gap-2 text-[11px]">
+                    <span className="font-bold text-slate-600">الباقة:</span>
+                    <select
+                      value={u.subscriptionPlanId || ''}
+                      onChange={(e) => onPlanChange(u.id, e.target.value || null)}
+                      className="px-2 py-1 bg-white border border-slate-200 rounded-lg text-[11px] font-bold text-slate-800"
+                    >
+                      <option value="">بدون باقة (كل المميزات مفتوحة)</option>
+                      {plans.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} — {p.priceEgp} ج.م
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
                 {supabaseReady && !isSelf && (
                   <div className="flex items-center gap-2 pt-1 border-t border-slate-100">

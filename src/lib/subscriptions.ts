@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import { User } from '../types';
+import { FEATURE_KEYS, FeatureKey, PlanLimits } from './features';
 
 export type PlanPeriod = 'monthly' | 'quarterly' | 'yearly';
 
@@ -9,6 +10,10 @@ export interface SubscriptionPlan {
   priceEgp: number;
   period: PlanPeriod;
   features: string[];
+  /** مفاتيح المميزات المفتوحة في الباقة — اللي مش موجود منها بيبقى مقفول */
+  featureKeys: FeatureKey[];
+  /** حدود رقمية اختيارية — null يعني غير محدود */
+  limits: PlanLimits;
   isPublic: boolean;
   sortOrder: number;
 }
@@ -54,6 +59,16 @@ export function normalizePlan(p: any): SubscriptionPlan {
     priceEgp: Number(p?.priceEgp ?? p?.price ?? 0) || 0,
     period: p?.period === 'yearly' ? 'yearly' : p?.period === 'quarterly' ? 'quarterly' : 'monthly',
     features: Array.isArray(p?.features) ? p.features.map((f: any) => String(f)).filter(Boolean) : [],
+    // الباقات القديمة اللي اتعملت قبل نظام المميزات بتفتح كل حاجة افتراضياً
+    featureKeys: Array.isArray(p?.featureKeys)
+      ? (p.featureKeys as any[]).map((k) => String(k)).filter((k): k is FeatureKey => (FEATURE_KEYS as string[]).includes(k))
+      : [...FEATURE_KEYS],
+    limits: {
+      maxBrands: Number(p?.limits?.maxBrands) > 0 ? Number(p.limits.maxBrands) : null,
+      maxUsers: Number(p?.limits?.maxUsers) > 0 ? Number(p.limits.maxUsers) : null,
+      maxProducts: Number(p?.limits?.maxProducts) > 0 ? Number(p.limits.maxProducts) : null,
+      maxOrdersPerMonth: Number(p?.limits?.maxOrdersPerMonth) > 0 ? Number(p.limits.maxOrdersPerMonth) : null,
+    },
     isPublic: p?.isPublic !== false,
     sortOrder: Number(p?.sortOrder ?? 0) || 0,
   };
